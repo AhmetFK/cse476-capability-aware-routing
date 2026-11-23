@@ -255,7 +255,8 @@ def plot_failure(raw: pd.DataFrame, cfg: dict[str, Any]) -> None:
     shade_warmup(ax, cfg)
     t = failure_time_ms(cfg) / 1000.0
     ax.axvline(t, color=INK, lw=0.8, ls="-")
-    ax.text(t, 1.0, " agents crash", transform=ax.get_xaxis_transform(), va="top", fontsize=7)
+    label = " agent crashes" if cfg["failure"]["n_agents"] == 1 else " agents crash"
+    ax.text(t, 1.0, label, transform=ax.get_xaxis_transform(), va="top", fontsize=7)
     ax.set_ylabel(f"Success rate of {cap} (%)")
     ax.set_ylim(0, 105)
     method_legend(fig, methods_in(win), lines=True)

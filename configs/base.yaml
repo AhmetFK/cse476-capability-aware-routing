@@ -71,8 +71,10 @@ hotspot:                     # heavy scenario: one region hammers one capability
 failure:
   enabled: false
   capability: most_popular   # or an explicit capability name
-  n_agents: 2                # largest-capacity agents of that capability fail (same for every
-                             # method; at least one agent of the capability always survives)
+  n_agents: 1                # largest-capacity agents of that capability fail (same for every
+                             # method; at least one agent of the capability always survives).
+                             # 1, not 2: with two crashed the survivors are overloaded (rho up
+                             # to 3) and the scenario measures lost capacity, not failover
   at_frac: 0.333             # failure time = at_frac * sim_time_ms
   recover_frac: null         # e.g. 0.667 -> agents come back; null -> stay dead
 

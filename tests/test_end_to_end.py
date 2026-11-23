@@ -98,6 +98,7 @@ def test_nearest_agent_is_chosen():
 
 def test_baseline_stops_using_dead_agents_after_health_check():
     cfg = small_cfg("failure", sim_time_ms=30_000)
+    cfg["failure"]["n_agents"] = 2  # two victims: in this short run the single largest one is never hit
     sim, m = run(cfg)
     assert len(sim.failed_agents) >= 1
     assert all(not a.alive for a in sim.failed_agents)

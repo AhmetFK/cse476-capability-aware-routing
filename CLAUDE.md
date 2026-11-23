@@ -379,7 +379,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 |---|---|---|
 | **normal** | Toplam yük ≈ toplam ajan kapasitesinin %40'ı | CAP hafif daha iyi (dizin RTT'si yok) |
 | **heavy** | Yük ≈ %85–95 + bir yetenekte hotspot (bir bölgedeki UE'ler aynı yeteneği yoğun ister) | `cap_q` yükü dağıtır; baseline'da en yakın ajan tıkanır, başarı düşer |
-| **failure** | t = T/3'te en popüler yeteneğin **en büyük kapasiteli** 1–2 ajanı çöker (kurbanlar her yöntemde aynı olsun diye "en yoğun" değil; yeteneğin en az bir ajanı hep ayakta kalır) (opsiyonel: t = 2T/3'te geri gelir) | `cap_q` hızla failover; baseline timeout + health-check süresi kadar kayıp |
+| **failure** | t = T/3'te en popüler yeteneğin **en büyük kapasiteli** ajanı çöker (2 ajan çökünce kalanlar taşıyor, ρ ≤ 3; senaryo failover yerine kapasite kaybını ölçüyordu — `history.txt` madde 20) (kurbanlar her yöntemde aynı olsun diye "en yoğun" değil; yeteneğin en az bir ajanı hep ayakta kalır) (opsiyonel: t = 2T/3'te geri gelir) | `cap_q` hızla failover; baseline timeout + health-check süresi kadar kayıp |
 | **mobility** | UE'ler sık handover yapar (ort. 3 s) + edge ajanları komşu MEC'lere göç eder (ort. 10 s) | Baseline eski adrese gider (`agent_moved`); CAP yeniden adreslemeden ajanı yeni yerinde bulur |
 
 - Simülasyon süresi `sim_time_ms` (ör. 60 000 ms), ilk `warmup_ms` (ör. 5 000 ms) metriklere dahil edilmez (Q öğrenmesi + CRT yakınsaması için).

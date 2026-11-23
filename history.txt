@@ -458,3 +458,35 @@ b) Convergence: cap_q ilk ~1.5 s içinde yakınsıyor (Q ve CRT boş başlıyor)
    warm-up yeterli.
 c) Mobility zaman çizgisi: cap_q tüm süre boyunca en üstte ve düz; ip_directory_lb
    %88–92 arasında dalgalanıyor (eski adres kayıpları).
+
+20) Failure senaryosu: tek ajan çöküyor (19a'nın çözümü, ekip kararı: seçenek 1)
+- failure.n_agents: 2 → 1 (base.yaml). Arıza sonrası kalan kapasiteyle object_detection
+  kullanımı (ρ = λ·p / kalan C): 2 ajanda 0.67–3.09 (10 seed'in 7'sinde > 1, yani taşıyor),
+  1 ajanda 0.35–0.83 (her seed'de < 1). Seed 10'da yeteneğin 2 ajanı var; zaten 1 düşüyordu.
+- İki mekanizma testi (baseline health-check, cap_q failover) n_agents: 2'yi kendi içinde
+  sabitliyor: kısa test koşusunda tek kurbana hiç istek gitmiyor.
+- failure senaryosu 10 seed yeniden koşuldu, figürler yeniden üretildi.
+
+Sonuçlar (10 seed, başarı; eski 2 ajan → yeni 1 ajan):
+  ip_directory     0.568 → 0.616
+  ip_directory_lb  0.739 → 0.878
+  cap_static       0.697 → 0.766
+  cap_q            0.741 → 0.885
+object_detection başarısı (arıza öncesi / ilk 5 s / sonrası):
+  cap_q            0.938 / 0.758 / 0.774
+  ip_directory_lb  0.932 / 0.768 / 0.786
+  cap_static       0.819 / 0.530 / 0.543
+  ip_directory     0.482 / 0.448 / 0.432
+Gözlemler:
+a) Düşüş artık ~%93 → ~%77; kalıcı bir kısmı var çünkü kalan ajanlar daha yüklü (kuyruk
+   → deadline). Kayıpların çoğu hâlâ deadline (cap_q: deadline 9057, timeout 1136,
+   no_route 969, ttl 419, agent_dead 0).
+b) Failover süresi artık her seed'de tanımlı (cap_static 5/10, ip_directory 9/10 hariç)
+   ama gürültülü (1 s pencere, %90 eşiği tek pencerede): medyan cap_q 3.0 s,
+   ip_directory_lb 4.5 s, cap_static 5.0 s; cap_q seed 4'te 24 s. ip_directory "hızlı"
+   görünüyor çünkü arıza öncesi başarısı zaten düşük (seed 3'te 0.04), eşik anlamsızlaşıyor.
+   Rapor için daha sağlam ölçü düşünülebilir (ör. ardışık 3 pencere eşiğin üstünde).
+c) cap_q ≈ ip_directory_lb: round-robin dizin bu senaryoda da güçlü rakip.
+   cap_static arızadan sonra çok no_route (6631) ve ttl (6998) kaybı veriyor: kurbanın
+   rotası CRT'den silinirken DV döngüleri (count-to-infinity) — cap_q bunu Q cezasıyla
+   büyük ölçüde atlatıyor (no_route 969, ttl 419). Raporda ablation argümanı olarak iyi.

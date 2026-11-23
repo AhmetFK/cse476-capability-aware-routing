@@ -139,6 +139,7 @@ def test_q_acks_are_counted():
 
 def test_failover_reroutes_without_the_client():
     cfg = small_cfg("failure", sim_time_ms=30_000)
+    cfg["failure"]["n_agents"] = 2  # two victims: in this short run the single largest one is never hit
     attempts = []
     sim = Simulation(cfg, "cap_q")
     original = sim.deliver
