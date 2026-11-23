@@ -24,7 +24,9 @@ on its way
 * Failure: a dead/full/crashed agent pulls its action towards ``penalty_ms``.
 
 Mobility needs nothing special: after a handover, new requests simply enter at
-the new gNB and are routed by its tables (no re-addressing).
+the new gNB and are routed by its tables (no re-addressing). After an agent
+migrates, its old router drops the local route and the agent announces itself
+to the new router; the next CAP-ADVs carry the change (ControlPlane.move).
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ from capnet.users import Request
 if TYPE_CHECKING:
     from capnet.simulation import Simulation
 
-FAIL_REASON = {"dead": "agent_dead", "full": "rejected"}
+FAIL_REASON = {"dead": "agent_dead", "full": "rejected", "moved": "agent_moved"}
 
 
 class CapStatic(Method):
@@ -60,6 +62,9 @@ class CapStatic(Method):
 
     def start(self) -> None:
         self.cp.start()
+
+    def on_agent_moved(self, agent: Agent, old_router: str) -> None:
+        self.cp.move(agent, old_router)
 
     def on_ingress(self, req: Request) -> None:
         header = CAPHeader(req.capability, None, req.qos, f"ue-{req.user_id}", req.req_id,
@@ -90,7 +95,7 @@ class CapStatic(Method):
                 break
             agent = self.agent_by_id[action[len(LOCAL):]]
             expected = agent.expected_response_ms()
-            status = self.sim.deliver(req, agent)
+            status = self.sim.deliver(req, agent, router)
             if status == "ok":
                 self.learn(router, h.capability, action, expected)
                 break

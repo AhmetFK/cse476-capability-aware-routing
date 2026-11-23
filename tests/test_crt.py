@@ -183,3 +183,21 @@ def test_tables_do_not_depend_on_python_hash_seed():
                                 text=True, check=True)
         outputs.add(result.stdout)
     assert len(outputs) == 1
+
+
+def test_migrated_agent_is_rerouted_without_readdressing():
+    sim, cp = control_plane()
+    sim.engine.run(until_ms=1000)
+    agent = next(a for a in sim.agents if sim.topo.graph.nodes[a.router]["tier"] == "edge")
+    old = agent.router
+    agent.router = sim.topo.gnb_neighbors[old][0]
+    cp.move(agent, old)
+    local = LOCAL + agent.agent_id
+    # The old router forgets the agent at once; the new one knows it at once.
+    assert local not in cp.crts[old].routes.get(agent.capability, {})
+    assert local in cp.crts[agent.router].routes[agent.capability]
+    sim.engine.run(until_ms=1000 + 2000)
+    for router in sim.topo.graph.nodes:  # every route to the agent now ends at its new router
+        agent_id, path = follow_best(cp, router, agent.capability)
+        if agent_id == agent.agent_id:
+            assert path[-1] == agent.router

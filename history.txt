@@ -374,3 +374,45 @@ Açık sorular (ekip kararı):
   topolojide baseline'ı etkilemiyor" diye dürüstçe raporlamak mı?
 - heavy: cap_q'nun ip_directory_lb'ye karşı zayıflığı incelenmeli mi (no_route/ttl kayıpları,
   hotspot bölgesinde keşif) yoksa olduğu gibi raporlanmalı mı?
+
+==================================================================================
+18. STEP 6 EKİ — MOBILITY SENARYOSUNA AJAN GÖÇÜ (ekip kararı: madde 17c, seçenek 1)
+==================================================================================
+Ne yapıldı:
+- configs/base.yaml: yeni `migration` bölümü (enabled: false, interval_ms: 10000);
+  configs/mobility.yaml'da enabled: true. Yalnız edge (MEC) ajanları göç eder: her biri
+  ortalama 10 s'de bir (üstel) komşu gNB'ye. Canlı göç: kuyruktaki/serviste olan görevler
+  ajanla gider, cevap yeni yerden döner.
+- simulation.py: `_schedule_migrations` / `_migrate`, yeni rastgele akış "migration"
+  (STREAMS sonuna eklendi → mevcut akışlar ve diğer senaryoların sonuçları bit-bit aynı;
+  normal seed 1–2 ile doğrulandı). `Method.on_agent_moved` kancası. `deliver(req, agent,
+  router)` artık ajanın orada olup olmadığına bakar → "moved".
+- crt.py: `ControlPlane.report` (ajan raporu) ve `move`: eski router yerel rotayı hemen
+  siler, ajan yeni router'a hemen duyurur; gerisini CAP-ADV halleder (implicit withdrawal).
+  Kullanılmayan `local_agents` silindi.
+- router.py: on_agent_moved → cp.move; "moved" → failover (pratikte hiç olmuyor).
+- baseline.py: dizin kayıtlı adresleri tutar; göçte ajan yeniden kaydolur (yeni router →
+  dizin yol gecikmesi sonra geçerli, "registration" kontrol mesajı). Önbellek artık
+  (ajan, adres, bitiş) tutar; eski adrese giden istek anında "unreachable" alır:
+  `agent_moved` ile başarısız + önbellek girdisi silinir (timeout beklemez — baseline'a cömert).
+- Testler: göç her yöntemde aynı ve yalnız edge ajanlarında; baseline'da agent_moved var,
+  cap_q'da yok; CRT'de eski router hemen unutur, yeni router hemen bilir. 79 test geçiyor.
+
+Sonuç (mobility, 10 seed, 60 s, başarı ± %95 GA; önce = madde 17, göçsüz):
+  yöntem            önce            göçle (10 s)
+  ip_directory      0.732 ± 0.116   0.760 ± 0.064
+  ip_directory_lb   0.921 ± 0.012   0.898 ± 0.011
+  cap_static        0.838 ± 0.040   0.840 ± 0.037
+  cap_q             0.935 ± 0.015   0.933 ± 0.016
+Göç aralığı duyarlılığı (10 seed; göçsüz / 30 s / 10 s / 3 s):
+  ip_directory_lb   0.921 / 0.908 / 0.898 / 0.885
+  cap_q             0.935 / 0.933 / 0.933 / 0.934
+  ip_directory      0.732 / 0.738 / 0.760 / 0.761
+Gözlemler:
+- CAP göçten etkilenmiyor (yeniden adresleme yok, yalnız yeni duyuru) — tezin doğrudan kanıtı.
+  cap_q artık mobility'de ip_directory_lb'yi GA'lar örtüşmeden geçiyor (0.933 vs 0.898).
+- ip_directory_lb göç sıklaştıkça monoton düşüyor; seed başına ~440 agent_moved.
+- ip_directory'de ~750 agent_moved var ama ortalama başarı biraz artıyor: "unreachable"
+  sonrası önbellek silinip yeniden çözümleniyor, bu da 30 s'lik eski "en yakın" seçimlerini
+  tazeleyip yığılmayı dağıtıyor (yan etki; raporda dürüstçe yazılmalı). Timeout'la
+  öğrenseydi (gerçekçi ama sert) kayıplar daha büyük olurdu — bilerek cömert seçildi.

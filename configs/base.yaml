@@ -76,6 +76,10 @@ failure:
   at_frac: 0.333             # failure time = at_frac * sim_time_ms
   recover_frac: null         # e.g. 0.667 -> agents come back; null -> stay dead
 
+migration:                   # mobility scenario: edge (MEC) agents move between neighbouring gNBs
+  enabled: false             # (live migration, e.g. following their users); the agent's address
+  interval_ms: 10000         # changes. Mean of the exponential time between moves of each edge agent
+
 qos:
   latency_factor: 3.0        # max_latency_ms = base_service_ms * factor + slack
   latency_slack_ms: 30.0

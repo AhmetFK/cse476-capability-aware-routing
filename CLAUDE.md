@@ -234,6 +234,7 @@ class Agent:
 - Her istek: yetenek (popülerlik dağılımından), QoS (`max_latency_ms` yeteneğe göre, ör. base_service × 3 + 30 ms; `min_trust`), `size_bytes`.
 - **UE–gNB radyo bağlantısı:** sabit + küçük rastgele gecikme (`radio_ms`, ör. 2 ± 1 ms). Fiziksel katmanı modellemiyoruz.
 - **Mobilite:** UE'ler `handover_interval_ms` sürede bir (üstel) komşu bir gNB'ye geçer (gNB halkası/komşuluğu üzerinde rastgele yürüyüş). Mobility senaryosunda aktif.
+- **Ajan göçü (`migration`):** mobility senaryosunda edge (MEC) ajanları `migration.interval_ms` (üstel, ort. 10 s) sürede bir komşu gNB'ye taşınır (canlı göç: kuyruk ajanla gider). Taşınan ajanın adresi değişir. Göçler `migration` rastgele akışından gelir, her yöntemde aynıdır. Sebep: yalnız UE handover'ı bu topolojide baseline'ı zorlamıyordu (komşu gNB'ler 1–2 ms; `history.txt` madde 17c).
 
 ### 7.5 Bir isteğin yaşam döngüsü (ortak)
 
@@ -342,7 +343,7 @@ Q_x(c, y) ← Q_x(c, y) + α · (s + t − Q_x(c, y))
 
 ### 8.5 Mobilite
 
-UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek doğrudan yeni gNB'nin CRT/Q tablosuyla yönlendirilir → yakındaki ajan bulunur. **Yeniden adresleme yok.** (Ajan göçü opsiyonel: bir ajanın router'ı değiştirilir, yalnızca yeni CAP-ADV yayılır.)
+UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek doğrudan yeni gNB'nin CRT/Q tablosuyla yönlendirilir → yakındaki ajan bulunur. **Yeniden adresleme yok.** **Ajan göçü:** eski router yerel rotayı hemen siler, ajan yeni router'a hemen duyurur (`ControlPlane.move`); sonraki CAP-ADV'ler değişikliği yayar. Baseline'da ajan dizine yeniden kaydolur (yol gecikmesi kadar sonra geçerli), ama istemciler önbellekteki eski adresi `dns_ttl_ms` boyunca kullanır; eski adrese giden istek anında "unreachable" alır (`agent_moved`, timeout beklemez — baseline'a cömert), başarısız olur ve önbellek girdisini siler.
 
 ---
 
@@ -379,7 +380,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 | **normal** | Toplam yük ≈ toplam ajan kapasitesinin %40'ı | CAP hafif daha iyi (dizin RTT'si yok) |
 | **heavy** | Yük ≈ %85–95 + bir yetenekte hotspot (bir bölgedeki UE'ler aynı yeteneği yoğun ister) | `cap_q` yükü dağıtır; baseline'da en yakın ajan tıkanır, başarı düşer |
 | **failure** | t = T/3'te en popüler yeteneğin **en büyük kapasiteli** 1–2 ajanı çöker (kurbanlar her yöntemde aynı olsun diye "en yoğun" değil; yeteneğin en az bir ajanı hep ayakta kalır) (opsiyonel: t = 2T/3'te geri gelir) | `cap_q` hızla failover; baseline timeout + health-check süresi kadar kayıp |
-| **mobility** | UE'ler sık handover yapar (ör. ortalama 2–5 s) | Baseline uzak ajana gitmeye devam eder; CAP yeni gNB'ye yakın ajanı bulur |
+| **mobility** | UE'ler sık handover yapar (ort. 3 s) + edge ajanları komşu MEC'lere göç eder (ort. 10 s) | Baseline eski adrese gider (`agent_moved`); CAP yeniden adreslemeden ajanı yeni yerinde bulur |
 
 - Simülasyon süresi `sim_time_ms` (ör. 60 000 ms), ilk `warmup_ms` (ör. 5 000 ms) metriklere dahil edilmez (Q öğrenmesi + CRT yakınsaması için).
 - Her senaryo × her yöntem × **en az 5 seed** (tercihen 10). Sonuçlarda ortalama ± %95 güven aralığı.

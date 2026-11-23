@@ -30,7 +30,9 @@ from capnet.users import Request, UserPopulation, max_latency_ms, rate_per_user_
 # Independent random streams, all derived from the one seed. Keeping them
 # separate means e.g. the routing method's random choices do not shift the
 # topology, agent placement or arrival times (common random numbers).
-STREAMS = ("topology", "agents", "users", "radio", "routing")
+# New streams are appended: spawned children depend only on their index, so the
+# existing streams (and all earlier results) stay unchanged.
+STREAMS = ("topology", "agents", "users", "radio", "routing", "migration")
 
 
 # --- configuration ---------------------------------------------------------------------------
@@ -92,6 +94,9 @@ class Method:
     def on_timeout(self, req: Request) -> None:
         """``req`` timed out at the client."""
 
+    def on_agent_moved(self, agent: Agent, old_router: str) -> None:
+        """``agent`` migrated from ``old_router`` to ``agent.router`` (its address changed)."""
+
 
 def make_method(name: str, sim: Simulation) -> Method:
     # Imported here because the method modules import Method from this module.
@@ -127,6 +132,7 @@ class Simulation:
                                     self._on_request, stop_ms=sim["sim_time_ms"])
         self.method = make_method(method, self)
         self.failed_agents: list[Agent] = []
+        self.migrations = 0
         self._open: dict[int, tuple[RequestRecord, int]] = {}  # req_id -> (record, timeout event)
 
     # --- running ---
@@ -135,6 +141,7 @@ class Simulation:
         self.users.start()
         self.method.start()
         self._schedule_failures()
+        self._schedule_migrations()
         self.engine.schedule_at(sim["warmup_ms"], self._end_warmup)
         self.engine.schedule_at(sim["sim_time_ms"], self._snapshot_utilization)
         # After the last request is created, run until every timeout has had time to fire.
@@ -176,6 +183,32 @@ class Simulation:
         for agent in self.failed_agents:
             agent.recover()
 
+    # --- agent migration (mobility scenario) ---
+    def _schedule_migrations(self) -> None:
+        """Edge (MEC) agents move between neighbouring gNBs, e.g. following their users.
+
+        Live migration: queued and in-service tasks move with the agent and are
+        answered from the new location. The migrations are the same for every method.
+        """
+        if not self.cfg["migration"]["enabled"]:
+            return
+        for agent in self.agents:
+            if self.topo.graph.nodes[agent.router]["tier"] == "edge":
+                self._schedule_migration(agent)
+
+    def _schedule_migration(self, agent: Agent) -> None:
+        delay = float(self.streams["migration"].exponential(self.cfg["migration"]["interval_ms"]))
+        self.engine.schedule(delay, self._migrate, agent)
+
+    def _migrate(self, agent: Agent) -> None:
+        targets = self.topo.gnb_neighbors[agent.router]
+        if targets:
+            old = agent.router
+            agent.router = targets[int(self.streams["migration"].integers(len(targets)))]
+            self.migrations += 1
+            self.method.on_agent_moved(agent, old)
+        self._schedule_migration(agent)
+
     # --- request life cycle ---
     def radio_delay(self) -> float:
         u = self.cfg["users"]
@@ -204,12 +237,15 @@ class Simulation:
         req.ingress = rec.ingress = self.users.gnb_of(req.user_id)
         self.engine.schedule(delay, then, req, *args)
 
-    def deliver(self, req: Request, agent: Agent) -> str:
-        """The request reached ``agent``'s router. Returns "ok", "dead" or "full".
+    def deliver(self, req: Request, agent: Agent, router: str) -> str:
+        """The request reached ``router`` for ``agent``. Returns "ok", "dead", "full",
+        or "moved" (the agent has migrated away from ``router``).
 
         Requests that already timed out are still processed (the agent cannot
         know the client gave up), so they keep consuming capacity, as in reality.
         """
+        if agent.router != router:
+            return "moved"
         if not agent.alive:
             return "dead"
         task = Task(req, lambda t, completed: self._task_finished(agent, t, completed))
