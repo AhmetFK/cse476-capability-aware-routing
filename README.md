@@ -17,6 +17,10 @@ pytest -q
 python -m experiments.run_scenario --config configs/heavy.yaml --methods ip_directory cap_static cap_q --seeds 10
 # all four scenarios -> results/summary_<scenario>.csv, summary_all.csv, summary_table.md
 python -m experiments.run_all --seeds 10
+# offered load 20%..100% -> results/summary_sweep_load.csv
+python -m experiments.sweep_load --seeds 5
+# every figure -> results/figures/*.png|pdf (+ results/failover_time.csv)
+python -m experiments.plot_results
 ```
 
 Per-request records go to `results/raw/` (not committed; needed for CDF/timeline figures).

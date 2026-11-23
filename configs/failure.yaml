@@ -1,4 +1,4 @@
-# The busiest agents of the most popular capability crash at T/3.
+# The largest-capacity agent of the most popular capability crashes at T/3.
 # Overrides configs/base.yaml.
 scenario: failure
 users:
