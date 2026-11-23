@@ -7,3 +7,4 @@ scikit-learn>=1.4
 pandas>=2.1
 # Optional (semantic front-end); TF-IDF is used when this is not installed:
 # sentence-transformers>=2.6
+scipy>=1.11            # Student t for 95% confidence intervals

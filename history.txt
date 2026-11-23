@@ -323,3 +323,54 @@ Güçlü varyant ip_directory_lb: round-robin. Parametreler config'te görünür
 - Semantik ön-uç (step 9, proposal'da "optional"); şekildeki CRT "similarity" alanı. [planlı]
 - mobility senaryosunda baseline neredeyse hiç zarar görmüyor (CLAUDE.md beklentisiyle
   çelişiyor) → senaryo ayarı, step 6'da ele alınacak.
+
+
+==================================================================================
+STEP 6 — Senaryo koşucuları ve ilk tam sonuçlar
+==================================================================================
+
+----------------------------------------------------------------------------------
+16. NE YAPILDI
+----------------------------------------------------------------------------------
+- experiments/run_scenario.py: bir senaryo × yöntemler × seed 1..N. Her (yöntem, seed) ayrı
+  süreçte koşar (ProcessPool); sonuç işçi sayısından bağımsız (testle doğrulandı).
+  Çıktılar: runs_<senaryo>.csv (seed başına), summary_<senaryo>.csv (ortalama + %95 GA,
+  Student t), raw/<senaryo>/<yöntem>_seed<k>.csv.gz (istek kayıtları, git'e girmez; step 7
+  CDF/zaman çizgisi figürleri için).
+- experiments/run_all.py: 4 senaryo + summary_all.csv + summary_table.md (rapora hazır tablo).
+- requirements.txt'ye scipy (t dağılımı) eklendi; zaten scikit-learn bağımlılığı olarak kuruluydu.
+- Tam koşu: 4 senaryo × 4 yöntem × 10 seed × 60 s, 12 çekirdekte 6.3 dk; raw/ ~210 MB.
+
+----------------------------------------------------------------------------------
+17. İLK TAM SONUÇLAR (10 seed, 60 s, başarı ± %95 GA)
+----------------------------------------------------------------------------------
+  senaryo   ip_directory   ip_directory_lb  cap_static    cap_q
+  normal    0.631 ± 0.117  0.920 ± 0.012    0.840 ± 0.039 0.934 ± 0.016
+  heavy     0.325 ± 0.075  0.651 ± 0.091    0.554 ± 0.064 0.616 ± 0.106
+  failure   0.568 ± 0.104  0.739 ± 0.069    0.697 ± 0.047 0.741 ± 0.065
+  mobility  0.732 ± 0.116  0.921 ± 0.012    0.838 ± 0.040 0.935 ± 0.015
+Tam tablo (gecikme, p95, hop, Jain): results/summary_table.md.
+
+Gözlemler (karar bekliyor, kod değiştirilmedi):
+a) 3 seed iyimsermiş: heavy'de cap_q seed 1/2/3 = 0.686 / 0.886 / 0.828 (ort. 0.80, madde 8–13
+   ile tutarlı) ama seed 4–10 = 0.45–0.66 → 10 seed ortalaması 0.616. Önceki maddelerdeki
+   3-seed karşılaştırmaları göreli olarak hâlâ geçerli olabilir ama mutlak sayılar değil.
+b) cap_q, ana baseline'ı (ip_directory) her senaryoda açık farkla geçiyor; güçlü baseline
+   ip_directory_lb'yi ise yalnız gecikmede (ort./p95) geçiyor. Başarıda normal/mobility'de eşit
+   (GA'lar örtüşüyor), failure'da eşit, heavy'de geride (0.616 vs 0.651, GA'lar örtüşüyor).
+   Heavy'de cap_q'nun başarısızlıkları: deadline ~9400, timeout ~4600, no_route ~1150, ttl ~430
+   (seed başına ortalama).
+c) mobility senaryosu mobiliteyi göstermiyor: CAP yöntemlerinin sonuçları normal ile neredeyse
+   birebir aynı; ip_directory mobility'de DAHA İYİ (0.632 → 0.732). Sebep: komşu gNB'ler
+   1–2 ms uzakta, eski önbellekteki ajan çok uzak değil (ileri yol 2.6 → 3.5 ms); handover
+   kullanıcıları dağıttığı için en yakın küçük ajandaki yığılma azalıyor.
+d) failure senaryosunda ölü ajana giden istek az (ip_directory'de seed başına ~19 agent_dead):
+   kurbanlar (en büyük kapasiteli 2 ajan) çoğu kullanıcının "en yakın" ajanı değil. Arızanın
+   etkisi step 7'deki zaman çizgisinde daha net görülecek; ortalama başarıya etkisi küçük.
+
+Açık sorular (ekip kararı):
+- mobility: senaryoyu güçlendirmek mi (ör. proposal'daki ajan göçü — taşınan ajanın adresi
+  değişir, baseline önbelleği eskir; CAP'te yalnız yeni CAP-ADV), yoksa "UE mobilitesi bu
+  topolojide baseline'ı etkilemiyor" diye dürüstçe raporlamak mı?
+- heavy: cap_q'nun ip_directory_lb'ye karşı zayıflığı incelenmeli mi (no_route/ttl kayıpları,
+  hotspot bölgesinde keşif) yoksa olduğu gibi raporlanmalı mı?
