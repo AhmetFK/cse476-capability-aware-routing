@@ -96,10 +96,13 @@ class Method:
 def make_method(name: str, sim: Simulation) -> Method:
     # Imported here because the method modules import Method from this module.
     from capnet.baseline import IPDirectory
+    from capnet.router import CapQ, CapStatic
 
     factories: dict[str, Callable[[], Method]] = {
         "ip_directory": lambda: IPDirectory(sim),
         "ip_directory_lb": lambda: IPDirectory(sim, round_robin=True),
+        "cap_static": lambda: CapStatic(sim),
+        "cap_q": lambda: CapQ(sim),
     }
     if name not in factories:
         raise ValueError(f"unknown method {name!r}; choose from {sorted(factories)}")
