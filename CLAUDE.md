@@ -246,6 +246,8 @@ UE ──radio──> ingress gNB ──(yöntem-özel yönlendirme)──> ajan
 - Yanıt dönüş yolu: her iki yöntemde de ajanın router'ından UE'nin **o anki** gNB'sine en kısa yol (adil karşılaştırma).
 - **Başarı:** yanıt `max_latency_ms` içinde ulaştıysa **ve** ajan `min_trust`'ı sağlıyorsa başarılı. Drop, TTL aşımı, ajan arızası, deadline aşımı → başarısız (nedeni kaydedilsin).
 - Global bir **request timeout** (ör. `2 × max_latency_ms`): bu süre dolunca istek başarısız kapatılır (sonsuz bekleme yok).
+- İstekler `sim_time_ms`'de üretilmeyi bırakır; motor en uzun timeout kadar daha çalışır, böylece her istek kapanır (toplam = başarılı + başarısız).
+- Bu yaşam döngüsü `simulation.Simulation` içindedir; yöntemler yalnızca `simulation.Method` kancalarını (`on_request`, `on_ingress`, `on_task_done`, `on_task_lost`, `on_timeout`) uygular ve isteği `sim.deliver(req, agent)` ile ajana teslim eder. Böylece tüm yöntemler aynı şekilde ölçülür.
 
 ---
 
@@ -346,6 +348,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 - İstemci yeni bir yetenek için ilk istekte **dizine sorgu** gönderir (UE → dizin → UE round-trip, gerçek yol gecikmesiyle) + `directory_proc_ms`.
 - Dizin, **istemcinin kayıt anındaki konumuna en yakın** ajanı döner (gerçekçi DNS-tabanlı GSLB davranışı). Yükü görmez.
 - İstemci sonucu `dns_ttl_ms` (ör. 30 s) boyunca önbelleğe alır → handover sonrası da eski çözümlemeyi kullanır.
+- Aynı UE'nin aynı yetenek için uçuşta bir sorgusu varsa yeni istekler yeni sorgu açmaz, o cevabı bekler (gerçek DNS çözümleyicileri gibi).
 - Veri yolu: ingress'ten hedef router'a **en kısa yol (Dijkstra, delay ağırlıklı)** — klasik IP.
 - Arıza: istek timeout olursa istemci önbelleği siler, dizine tekrar sorar. Dizin ölü ajanları ancak `health_check_period_ms` (ör. 5 s) ile fark eder; o zamana kadar ölü ajanı dönmeye devam edebilir.
 - Opsiyonel güçlü baseline `ip_directory_lb`: dizin, kayıtlı ajanlar arasında round-robin yapar (daha adil bir rakip; raporda "en iyi ihtimalle bile" argümanı için faydalı).
@@ -360,7 +363,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 |---|---|---|
 | **normal** | Toplam yük ≈ toplam ajan kapasitesinin %40'ı | CAP hafif daha iyi (dizin RTT'si yok) |
 | **heavy** | Yük ≈ %85–95 + bir yetenekte hotspot (bir bölgedeki UE'ler aynı yeteneği yoğun ister) | `cap_q` yükü dağıtır; baseline'da en yakın ajan tıkanır, başarı düşer |
-| **failure** | t = T/3'te en popüler yeteneğin en yoğun 1–2 ajanı çöker (opsiyonel: t = 2T/3'te geri gelir) | `cap_q` hızla failover; baseline timeout + health-check süresi kadar kayıp |
+| **failure** | t = T/3'te en popüler yeteneğin **en büyük kapasiteli** 1–2 ajanı çöker (kurbanlar her yöntemde aynı olsun diye "en yoğun" değil; yeteneğin en az bir ajanı hep ayakta kalır) (opsiyonel: t = 2T/3'te geri gelir) | `cap_q` hızla failover; baseline timeout + health-check süresi kadar kayıp |
 | **mobility** | UE'ler sık handover yapar (ör. ortalama 2–5 s) | Baseline uzak ajana gitmeye devam eder; CAP yeni gNB'ye yakın ajanı bulur |
 
 - Simülasyon süresi `sim_time_ms` (ör. 60 000 ms), ilk `warmup_ms` (ör. 5 000 ms) metriklere dahil edilmez (Q öğrenmesi + CRT yakınsaması için).
@@ -374,7 +377,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 Her istek için bir kayıt tut (`RequestRecord`: id, yöntem, yetenek, ingress, seçilen ajan, hop sayısı, e2e gecikme, bileşenleri (dizin/ileri yol/kuyruk/servis/dönüş), başarı, başarısızlık nedeni, retry sayısı, zaman damgası).
 
 **Ana metrikler (proposal'da taahhüt edildi):**
-1. **Uçtan uca gecikme**: ortalama, medyan, p95, p99 + CDF.
+1. **Uçtan uca gecikme**: ortalama, medyan, p95, p99 + CDF. Cevap alan **tüm** istekler üzerinden (zamanında veya geç); cevapsız kalanlar yalnızca başarı oranına girer — böylece en yavaş istekleri düşüren yöntem ödüllendirilmez.
 2. **Görev başarı oranı**: deadline içinde tamamlanan / toplam.
 3. **Hop sayısı**: ortalama (sadece ileri yol, router hop'ları).
 4. **Yük dengesi**: ajan kullanım oranları üzerinde **Jain fairness indeksi** (yetenek bazında, sonra ortalama) + ajan kullanım dağılımı.

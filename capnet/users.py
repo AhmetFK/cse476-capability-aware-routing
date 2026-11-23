@@ -5,12 +5,13 @@ request asks for a capability (drawn from the popularity distribution, or the
 hotspot capability for UEs in the hot region) with QoS derived from the
 capability's base service time. With mobility enabled, UEs hand over to a
 neighbouring gNB after exponentially distributed intervals (random walk).
-The radio link is not modelled beyond a fixed delay with uniform jitter.
+Request generation stops at ``stop_ms`` so that open requests can drain.
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
@@ -55,6 +56,12 @@ def offered_rate_per_ms(load_factor: float, catalog: Catalog, agents: Sequence[A
     return load_factor * min(capacity[c] / p for c, p in zip(catalog.names, catalog.popularity))
 
 
+def max_latency_ms(cfg: dict[str, Any], catalog: Catalog, capability: str) -> float:
+    """QoS deadline: base_service_ms * latency_factor + latency_slack_ms."""
+    q = cfg["qos"]
+    return catalog.base_service_ms[capability] * q["latency_factor"] + q["latency_slack_ms"]
+
+
 def rate_per_user_ms(cfg: dict[str, Any], catalog: Catalog, agents: Sequence[Agent]) -> float:
     """Per-UE request rate: ``lambda_per_user`` (req/s) if set, else derived from ``load_factor``."""
     u = cfg["users"]
@@ -68,11 +75,12 @@ class UserPopulation:
 
     def __init__(self, cfg: dict[str, Any], catalog: Catalog, topo: Topology, engine: Engine,
                  rng: np.random.Generator, rate_per_user_ms: float,
-                 on_request: Callable[[Request], None]) -> None:
+                 on_request: Callable[[Request], None], stop_ms: float = math.inf) -> None:
         self.cfg, self.catalog, self.topo = cfg, catalog, topo
         self.engine, self.rng = engine, rng
         self.rate = rate_per_user_ms
         self.on_request = on_request
+        self.stop_ms = stop_ms
         self._ids = itertools.count()
         u = cfg["users"]
         self.ues = [UE(i, topo.gnbs[int(rng.integers(len(topo.gnbs)))])
@@ -90,30 +98,27 @@ class UserPopulation:
             if self.cfg["users"]["mobility"]:
                 self._schedule_handover(ue)
 
-    def radio_delay_ms(self) -> float:
-        u = self.cfg["users"]
-        return u["radio_ms"] + float(self.rng.uniform(-u["radio_jitter_ms"], u["radio_jitter_ms"]))
-
     def gnb_of(self, user_id: int) -> str:
         """The UE's *current* gNB (replies are delivered here)."""
         return self.ues[user_id].gnb
 
     def _send(self, ue: UE) -> None:
+        if self.engine.now >= self.stop_ms:
+            return
         self.on_request(self._make_request(ue))
         self.engine.schedule(self.rng.exponential(1.0 / self.rate), self._send, ue)
 
     def _make_request(self, ue: UE) -> Request:
-        hot, q = self.cfg["hotspot"], self.cfg["qos"]
+        hot = self.cfg["hotspot"]
         if ue.gnb in self.hot_gnbs and self.rng.random() < hot["fraction"]:
             cap = hot["capability"]
         else:
             cap = self.catalog.sample(self.rng)
-        max_latency = self.catalog.base_service_ms[cap] * q["latency_factor"] + q["latency_slack_ms"]
         return Request(
             req_id=next(self._ids),
             user_id=ue.user_id,
             capability=cap,
-            qos=QoS(max_latency_ms=max_latency, min_trust=q["min_trust"]),
+            qos=QoS(max_latency_ms(self.cfg, self.catalog, cap), self.cfg["qos"]["min_trust"]),
             size_bytes=self.cfg["users"]["size_bytes"],
             created_ms=self.engine.now,
             ingress=ue.gnb,
