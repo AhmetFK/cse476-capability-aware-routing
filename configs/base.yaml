@@ -19,13 +19,15 @@ topology:
   edge_agg_delay_ms: [1.0, 3.0]
   edge_ring_delay_ms: [1.0, 2.0]    # neighbouring gNBs
   edge_agg_links: [1, 2]            # uplinks per edge router (uniform int)
-  bandwidth_bps: 1.0e9
+  bandwidth_bps: 1.0e+9
   router_proc_ms: 0.05
   waxman:                    # only used when type == waxman (scalability study)
     n_routers: 50
     alpha: 0.4
     beta: 0.2
-    delay_ms: [1.0, 10.0]
+    delay_ms: [1.0, 10.0]    # scaled by Euclidean distance
+    core_frac: 0.2           # highest-degree nodes become core ...
+    agg_frac: 0.3            # ... then aggregation; the rest are edge gNBs
 
 capabilities:
   # name -> base service time (ms). Listed in popularity order (rank 1 first).
