@@ -349,7 +349,9 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 | Kod adı | Açıklama | Neden var |
 |---|---|---|
 | `ip_directory` | **Baseline:** IP + merkezi dizin | Proposal'daki ana karşılaştırma |
-| `cap_static` | CAP adresleme + CRT, ama Q-learning yok: CRT'de en düşük `est_latency`; failover `cap_q` ile aynı | **Ablation:** kazancın ne kadarı adreslemeden, ne kadarı öğrenmeden geliyor |
+| `cap_static` | CAP adresleme + CRT, ama Q-learning yok: CRT'de en düşük `est_latency`, duyurulan yükü kullanarak (`cap.static_load`); failover `cap_q` ile aynı | **Ablation:** "yükü duyurmak yeterli mi, öğrenmek mi gerekiyor?" |
+
+**`cap_static` ve yük (`cap.static_load`):** `none` yükü yok sayar (herkes aynı en hızlı ajana yığılır), `threshold` (varsayılan) `load >= load_threshold` olan yönleri eler, hepsi yüklüyse en az yüklüyü seçer, `weighted` `est × (1 + load)` en küçüğünü seçer. Ölçüm (3 seed, 30 s, başarı; none / threshold / weighted / `cap_q`): normal 0.744 / 0.860 / 0.837 / 0.940, heavy 0.417 / 0.645 / 0.620 / 0.795, failure 0.640 / 0.736 / 0.692 / 0.815, mobility 0.749 / 0.860 / 0.840 / 0.945. Yük `k / n_servers` (n ≤ 4) olduğundan eşik 0.8 ile 1.0 aynı sonucu verir.
 | `cap_q` | **Önerilen:** CAP + CRT + Q-routing + failover | Ana yöntem |
 | `cap_q_semantic` | `cap_q` + serbest metin niyetten yetenek çıkarımı | Opsiyonel; semantik ön-uç doğruluğu + ek gecikme |
 

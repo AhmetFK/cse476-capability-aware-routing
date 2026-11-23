@@ -122,7 +122,23 @@ class CapStatic(Method):
         """The router looked up ``capability``; ``routes`` are all CRT candidates."""
 
     def choose(self, router: str, capability: str, options: dict[str, Route]) -> str:
-        return min(options, key=lambda nh: (options[nh].est_latency_ms, nh))
+        """Lowest CRT estimate, optionally using the advertised load (``cap.static_load``):
+
+        * ``none``: ignore load (pure anycast to the nearest/fastest agent);
+        * ``threshold``: skip directions whose agent load >= ``load_threshold``
+          (load >= 1 means a queue is forming); if all are loaded, the least loaded;
+        * ``weighted``: minimise est_latency_ms * (1 + load).
+        """
+        mode = self.cfg["static_load"]
+        if mode == "threshold":
+            free = {nh: r for nh, r in options.items() if r.load < self.cfg["load_threshold"]}
+            if not free:
+                return min(options, key=lambda nh: (options[nh].load, options[nh].est_latency_ms, nh))
+            options = free
+        elif mode not in ("none", "weighted"):
+            raise ValueError(f"unknown cap.static_load: {mode}")
+        weight = (lambda r: 1.0 + r.load) if mode == "weighted" else (lambda r: 1.0)
+        return min(options, key=lambda nh: (options[nh].est_latency_ms * weight(options[nh]), nh))
 
     def learn(self, router: str, capability: str, action: str, target_ms: float) -> None:
         """Observed cost ``target_ms`` of ``action`` at ``router``."""

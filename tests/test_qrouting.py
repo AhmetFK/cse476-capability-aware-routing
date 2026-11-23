@@ -1,8 +1,11 @@
 """Tests for the Q table, CAP forwarding (loops, TTL) and failover."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from capnet.crt import Route
 from capnet.qrouting import QTable
 from capnet.router import CapStatic
 from capnet.simulation import Simulation, load_config
@@ -62,6 +65,25 @@ def test_epsilon_greedy():
     assert picks == {"a", "b", "c"}
 
 
+# --- cap_static decision rule ----------------------------------------------------------------
+
+@pytest.mark.parametrize("mode, expected", [
+    ("none", "near"),        # lowest estimate, load ignored
+    ("threshold", "far"),    # near is loaded (load >= 1): skipped
+    ("weighted", "far"),     # 10 * (1 + 2) = 30 > 25 * (1 + 0) = 25
+])
+def test_static_load_modes(mode, expected):
+    me = SimpleNamespace(cfg={"static_load": mode, "load_threshold": 1.0})
+    options = {"near": Route(10.0, 1, 2.0, 1.0, 0.0), "far": Route(25.0, 3, 0.0, 1.0, 0.0)}
+    assert CapStatic.choose(me, "x", "c", options) == expected
+
+
+def test_threshold_falls_back_to_least_loaded():
+    me = SimpleNamespace(cfg={"static_load": "threshold", "load_threshold": 1.0})
+    options = {"a": Route(10.0, 1, 3.0, 1.0, 0.0), "b": Route(40.0, 3, 1.5, 1.0, 0.0)}
+    assert CapStatic.choose(me, "x", "c", options) == "b"  # all loaded: least loaded wins
+
+
 # --- forwarding ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("method", ["cap_static", "cap_q"])
@@ -98,6 +120,7 @@ def test_q_without_learning_equals_static():
     """
     cfg = small_cfg()
     cfg["users"]["load_factor"] = 0.05  # at high load cap_static's herding makes runs chaotic
+    cfg["cap"]["static_load"] = "none"  # like frozen Q, ignore the advertised load
     cfg["cap"]["q"].update(alpha=0.0, epsilon=0.0)
     static = run(cfg, "cap_static")[1].summary()
     frozen = run(cfg, "cap_q")[1].summary()

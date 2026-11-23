@@ -109,6 +109,9 @@ cap:
   adv_timeout_ms: 300        # CRT entry expires if not refreshed (3 x adv_period)
   split_horizon: true
   aggregate: false           # hierarchical CRT aggregation at core routers
+  static_load: threshold     # cap_static's use of the advertised load: none | threshold | weighted
+  load_threshold: 1.0        # threshold mode: skip directions whose agent load >= this (a queue);
+                             # load = k / n_servers with n_servers <= 4, so 0.8 behaves like 1.0
   q:
     alpha: 0.3
     epsilon: 0.05
