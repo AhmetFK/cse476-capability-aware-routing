@@ -71,7 +71,8 @@ hotspot:                     # heavy scenario: one region hammers one capability
 failure:
   enabled: false
   capability: most_popular   # or an explicit capability name
-  n_agents: 2                # busiest agents of that capability fail
+  n_agents: 2                # largest-capacity agents of that capability fail (same for every
+                             # method; at least one agent of the capability always survives)
   at_frac: 0.333             # failure time = at_frac * sim_time_ms
   recover_frac: null         # e.g. 0.667 -> agents come back; null -> stay dead
 
@@ -118,8 +119,8 @@ baseline:
   directory_proc_ms: 1.0
   dns_ttl_ms: 30000
   health_check_period_ms: 5000
-  query_size_bytes: 100
-  lb_round_robin: false      # true -> ip_directory_lb variant
+  query_size_bytes: 100      # one directory query or reply
+  # method "ip_directory_lb": the directory round-robins over registered agents
 
 semantic:
   model: all-MiniLM-L6-v2    # falls back to TF-IDF if unavailable
