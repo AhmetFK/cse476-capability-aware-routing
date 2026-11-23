@@ -188,26 +188,38 @@ class ControlPlane:
         self.aggregate = cap["aggregate"]
         self.data_size = cfg["users"]["size_bytes"]  # latency estimates are for a data packet
         self.crts = {r: CRT(r) for r in topo.graph.nodes}
-        self.local_agents: dict[str, list[Agent]] = defaultdict(list)
-        for agent in agents:
-            self.local_agents[agent.router].append(agent)
         self._seq = 0
         self._last_seq: dict[tuple[str, str], int] = {}  # (receiver, sender) -> last seq_no
 
     def start(self) -> None:
         self.engine.schedule(0.0, self._tick)
 
+    def report(self, agent: Agent) -> None:
+        """Agent report to its router (local, no link delay).
+
+        The DV metric is the *idle* response time: a load-driven metric would rise
+        and fall every period, and rising metrics leave stale low estimates
+        circulating in >=3-router loops (count-to-infinity). Load is carried
+        separately (best_load); the data plane learns the current delay (Q-routing).
+        """
+        self.crts[agent.router].update(agent.capability, local_hop(agent), Route(
+            agent.service_ms_mean, 0, agent.load(), agent.trust, self.engine.now))
+        self.metrics.count_control("agent_report", agent_report_size(self.sizes))
+
+    def move(self, agent: Agent, old_router: str) -> None:
+        """Agent migration: the old router drops its local route as the agent detaches,
+        and the agent announces itself to its new router at once. Nothing is
+        re-addressed; the next CAP-ADVs spread the change (implicit withdrawal)."""
+        if local_hop(agent) in self.crts[old_router].routes.get(agent.capability, {}):
+            self.crts[old_router]._remove(agent.capability, local_hop(agent))
+        if agent.alive:
+            self.report(agent)
+
     def _tick(self) -> None:
         now = self.engine.now
-        for agent in self.agents:  # 1. agent reports (local, no link delay)
+        for agent in self.agents:  # 1. agent reports
             if agent.alive:
-                # The DV metric is the *idle* response time: a load-driven metric would rise
-                # and fall every period, and rising metrics leave stale low estimates
-                # circulating in >=3-router loops (count-to-infinity). Load is carried
-                # separately (best_load); the data plane learns the current delay (Q-routing).
-                self.crts[agent.router].update(agent.capability, local_hop(agent), Route(
-                    agent.service_ms_mean, 0, agent.load(), agent.trust, now))
-                self.metrics.count_control("agent_report", agent_report_size(self.sizes))
+                self.report(agent)
         for crt in self.crts.values():  # 2. expiry
             crt.expire(now, self.timeout_ms)
         self._seq += 1

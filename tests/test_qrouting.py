@@ -143,8 +143,8 @@ def test_failover_reroutes_without_the_client():
     sim = Simulation(cfg, "cap_q")
     original = sim.deliver
 
-    def spy(req, agent):
-        status = original(req, agent)
+    def spy(req, agent, router):
+        status = original(req, agent, router)
         attempts.append((sim.engine.now, status))
         return status
 
