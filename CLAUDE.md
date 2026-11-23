@@ -278,7 +278,8 @@ class CAPHeader:
 @dataclass
 class CapAdv:                # CAP-ADV mesajı
     origin_router: str
-    entries: list[CapAdvEntry]   # her yetenek için: capability, best_load, est_latency_ms, min_hops, max_trust, seq_no
+    seq_no: int                  # gönderen başına sayaç (eski/sırası bozuk duyurular atılır)
+    entries: list[CapAdvEntry]   # her yetenek (veya prefix) için: capability, best_load, est_latency_ms, min_hops, max_trust
 ```
 
 CAP-ADV mesajı ve CAP başlığı için ayrıca **bayt cinsinden boyut** hesaplayan bir fonksiyon yaz (rapordaki başlık formatı tablosu + kontrol trafiği yükü metriği için). Alan boyutlarını config'ten al (ör. capability ID 4 B hash, QoS 8 B, Agent-ID 8 B, Flow-ID 4 B, TTL 1 B).
@@ -289,8 +290,13 @@ CAP-ADV mesajı ve CAP başlığı için ayrıca **bayt cinsinden boyut** hesapl
 - Router'lar **distance-vector** tarzında komşularına CAP-ADV gönderir: her yetenek (veya aggregate) için en iyi `est_latency_ms` = komşudan gelen tahmin + bağlantı gecikmesi, `min_hops`, `best_load`.
 - **CRT girdisi:** `capability_prefix → {next_hop: (hops, est_latency_ms, load, trust, last_update_ms)}`.
 - Girdiler `adv_timeout_ms` (ör. 3 × adv_period) içinde yenilenmezse silinir → **ajan arızası kontrol düzleminden bu şekilde öğrenilir.**
-- Split horizon (bir girişi geldiği komşuya geri duyurma) ile döngüleri azalt.
-- **Aggregation (opsiyonel, config `crt.aggregate: true`)**: core router'lar alt dallarda aynı üst dalı (`vision/*`) tek girdi olarak tutar. **CRT boyutunu** aggregation açık/kapalı ölç.
+- CAP-ADV tam tablodur: bir komşunun duyurusunda artık olmayan yetenek için o komşu üzerinden giden yol **hemen** geri çekilir (implicit withdrawal; timeout'u beklemez).
+- `est_latency_ms` = o yön üzerinden görevin tamamlanmasına kadar beklenen süre (ağ + kuyruk + servis); yerel ajan için `Agent.expected_response_ms()`. Q-routing'in warm-start değeri budur.
+- Split horizon (bir girişi geldiği komşuya geri duyurma) ile döngüleri azalt. Split horizon'ın engelleyemediği ≥3 router'lık döngülerde count-to-infinity, `cap.ttl` kadar hop sınırıyla durur (bir yeteneğin tüm ajanları ölürse yollar ~2 s'de her yerden silinir — raporda açık problem; anycast hedefler için DSDV tarzı seq-no doğrudan uygulanamıyor).
+- **Aggregation (opsiyonel, config `cap.aggregate: true`)**: core router'lar alt dallarda aynı üst dalı (`vision/*`) tek girdi olarak tutar. **CRT boyutunu** aggregation açık/kapalı ölç.
+  - **Doğruluk kuralı:** core router, X komşusu üzerinden giden yolları ancak X dalın bildiği **tüm** üyelerini sunuyorsa `vision/*`'a birleştirir; metrikler muhafazakârdır (en kötü gecikme/hop/yük, en düşük güven). Böylece `vision/*` ile X'e giden her istek X'in arkasında bir ajan bulur.
+  - **Özetleme:** dalın tüm üyelerine ulaşabilen core router yalnızca `vision/*` duyurur. Core dışı router'lar aldıkları `vision/*`'ı bildikleri üyelere geri açarak duyurur → hassasiyet kaybı core'da kalır, edge tabloları büyümez.
+  - Seed 1 ölçümü: core CRT 121 → 73 girdi, toplam 454 → 382, CAP-ADV baytı −%8.
 - Kontrol mesajları da ağda gecikmeyle taşınır (event olarak), anında değil; sayıları ve baytları `metrics`'e yazılır.
 
 ### 8.3 Veri düzlemi: Q-routing (`qrouting.py`, `router.py`)
