@@ -35,3 +35,27 @@ def test_run_scenario_outputs_and_parallel_determinism(tmp_path):
     assert len(raw) > measured > 0 and raw["closed"].all()
     table = markdown_table(serial)
     assert "`cap_q`" in table and "±" in table
+
+
+def test_sweep_load_outputs(tmp_path):
+    from experiments.sweep_load import sweep_load
+    s = sweep_load("configs/normal.yaml", loads=[0.2, 0.6], methods=["cap_q"], seeds=2,
+                   out=tmp_path, jobs=1, overrides=SHORT)
+    assert list(s["load_factor"]) == [0.2, 0.6] and (s["seeds"] == 2).all()
+    runs = pd.read_csv(tmp_path / "runs_sweep_load.csv")
+    assert len(runs) == 4 and set(runs["load_factor"]) == {0.2, 0.6}
+
+
+def test_failover_time():
+    """Pre-failure success 1.0, crash at ~20 s (at_frac 0.333), back above 90% from the 23-24 s window."""
+    from capnet.simulation import load_config
+    from experiments.plot_results import failed_capability, failover_times, failure_time_ms
+    cfg = load_config("configs/failure.yaml")
+    cap = failed_capability(cfg)
+    t = [s * 1000 + 500.0 for s in range(5, 30)]           # one request per 1 s window
+    ok = [s < 20 or s >= 23 for s in range(5, 30)]
+    raw = pd.DataFrame({"capability": cap, "created_ms": t, "e2e_ms": 10.0, "success": ok,
+                        "method": "cap_q", "seed": 1})
+    ft = failover_times(raw, cfg)
+    assert ft["pre_failure_success"].iloc[0] == 1.0
+    assert ft["failover_ms"].iloc[0] == pytest.approx(24_000 - failure_time_ms(cfg))

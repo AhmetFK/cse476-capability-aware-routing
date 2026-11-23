@@ -416,3 +416,45 @@ Gözlemler:
   sonrası önbellek silinip yeniden çözümleniyor, bu da 30 s'lik eski "en yakın" seçimlerini
   tazeleyip yığılmayı dağıtıyor (yan etki; raporda dürüstçe yazılmalı). Timeout'la
   öğrenseydi (gerçekçi ama sert) kayıplar daha büyük olurdu — bilerek cömert seçildi.
+
+==================================================================================
+19. STEP 7 — GRAFİKLER VE YÜK TARAMASI
+==================================================================================
+Ne yapıldı:
+- experiments/sweep_load.py: normal senaryo, load_factor 0.2 → 1.0 (0.1 adım) × 4 yöntem ×
+  5 seed, tek process havuzu → results/runs_sweep_load.csv, summary_sweep_load.csv.
+- experiments/plot_results.py: results/*.csv + results/raw → results/figures/*.png (300 dpi)
+  + .pdf. Her yöntem her grafikte aynı renk + işaret + çizgi stili (renk körü kontrolü
+  yapılmış palet; cap_q mavi). Üretilenler: fig_topology, fig_success_bar,
+  fig_latency_bar (ort. + p95, %95 GA), fig_jain, fig_latency_breakdown (radyo / dizin /
+  ağ / kuyruk / servis, yığılmış), fig_latency_cdf_<senaryo> ×4, fig_load_sweep,
+  fig_failure_timeline (arızalanan yeteneğin başarısı, 1 s pencere), fig_mobility_timeline,
+  fig_convergence (normal, ilk 15 s, 250 ms pencere). Ayrıca results/failover_time.csv.
+- Eksik: fig_crt_size ve fig_ablation_alpha_eps → step 8 (aggregation/ablation ölçümleri).
+- Testler: sweep çıktıları, failover süresi hesabı (sentetik veri). 81 test geçiyor.
+
+Yük taraması (başarı, 5 seed):
+  yük     ip_directory  ip_directory_lb  cap_static  cap_q
+  0.2     0.843         0.932            0.919       0.955
+  0.4     0.659         0.929            0.861       0.947
+  0.6     0.573         0.918            0.787       0.921
+  0.8     0.465         0.864            0.705       0.860
+  1.0     0.361         0.731            0.616       0.722
+- cap_q düşük yükte en iyi (dizin RTT'si yok, ortalama gecikme ~5 ms daha düşük);
+  ≥%60 yükte ip_directory_lb ile başarıda aynı eğri (GA'lar örtüşüyor). ip_directory
+  yükle hızla çöküyor. Gecikme GA'ları 5 seed'de geniş.
+
+Gözlemler (karar bekliyor):
+a) FAILURE SENARYOSU FAILOVER'I DEĞİL KAPASİTE KAYBINI ÖLÇÜYOR: arızadan sonra
+   object_detection başarısı TÜM yöntemlerde ~%90 → ~%25'e düşüyor ve dönmüyor
+   (cap_q seed 1, t > 25 s: deadline 1183, timeout 92, no_route 80, ttl 39). En büyük
+   kapasiteli 2 ajan gidince kalan kapasite talebi karşılamıyor; yönlendirme ne yaparsa
+   yapsın kuyruk taşıyor. Bu yüzden failover süresi (%90'a dönüş) çoğu seed'de tanımsız
+   (NaN): cap_q 3/10, ip_directory 7/10 seed'de "dönüyor" — o da gürültü. Seçenekler:
+   (1) failure.n_agents: 1 (kalan kapasite yeterli olsun), (2) recover_frac: 0.667 ile
+   geri gelme, (3) failover süresini "ölü ajana giden son istek" ya da "agent_dead
+   kayıplarının bittiği an" gibi yönlendirmeye özgü bir ölçüyle tanımlamak.
+b) Convergence: cap_q ilk ~1.5 s içinde yakınsıyor (Q ve CRT boş başlıyor); 5 s'lik
+   warm-up yeterli.
+c) Mobility zaman çizgisi: cap_q tüm süre boyunca en üstte ve düz; ip_directory_lb
+   %88–92 arasında dalgalanıyor (eski adres kayıpları).
