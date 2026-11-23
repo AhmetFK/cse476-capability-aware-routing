@@ -1,0 +1,325 @@
+TASARIM KARARLARI VE DENEMELER GÜNLÜĞÜ — Step 5 (CAP veri düzlemi: cap_static, cap_q)
+==================================================================================
+Amaç: final raporda "hangi tasarım kararını neden aldık, neyi neden kullanmadık" sorusuna
+gerekçe. Her maddede: sorun → denenen → ölçüm → karar.
+
+Ölçüm notları (aksi belirtilmedikçe):
+- "1 seed" = seed 1, sim_time 30 s, warmup 5 s.  "3 seed" = seed 1, 2, 3 ortalaması, 30 s.
+- Başarı = deadline içinde tamamlanan / toplam istek (CLAUDE.md §11).
+- Bu ölçümler ön sonuçtur; rapordaki kesin sayılar step 6'daki 10 seed + %95 güven aralığı ile gelecek.
+- Seed'ler arası fark büyük, özellikle baseline'da (normal, %40 yük: seed 1/2/3 = 0.93 / 0.74 / 0.57).
+  Baseline en yakın ajana gidiyor; o ajan bazı topolojilerde küçük, tek sunuculu bir ajan
+  oluyor ve tıkanıyor. cap_q her seed'de 0.92–0.97 → CAP'in bir avantajı da topolojiye dayanıklılık.
+
+
+----------------------------------------------------------------------------------
+1. NE YAPILDI (özet)
+----------------------------------------------------------------------------------
+- capnet/qrouting.py: Q(capability, action) tablosu. Aksiyon = komşu router veya yerel ajan
+  (local:<agent_id>). Boyan & Littman güncellemesi Q ← Q + α(target − Q), ε-greedy seçim.
+- capnet/router.py: CapStatic ve CapQ.
+  Her router: CRT'den eşleşen adaylar → güven filtresi → paketin geçtiği router'ları ele
+  (döngü önleme) → seç → ilet (TTL−1, 0'da düş) veya yerel ajana ver.
+- Failover: yerel ajan ölü/dolu → aksiyonu cezalandır, aynı router'da başka aday dene,
+  istemci hiçbir şey yapmaz; max_retries (3) sonra başarısız.
+- cap_q öğrenme sinyalleri: Q-ack (komşunun en iyi tahmini), yerel teslimde ajanın beklenen
+  cevap süresi, görev bitince gerçek süre, ceza (penalty_ms = 500).
+
+
+----------------------------------------------------------------------------------
+2. KARAR: CRT metriğinden kuyruk süresini çıkardık (metrik = boş ajandaki süre)
+----------------------------------------------------------------------------------
+Spesifikasyon (ilk hali): est_latency_ms = ağ + kuyruk + servis (yerel ajan için
+Agent.expected_response_ms()).
+
+Sorun: "hayalet rotalar" (count-to-infinity).
+- Ajan yükü her 100 ms'de inip çıkıyor → metrik sürekli yükselip alçalıyor.
+- Distance-vector'de yükselen metrik yavaş yayılır ("bad news travels slowly"). Bir ajan
+  yoğunlaşınca komşuların eski düşük tahminleri ≥3 router'lık döngülerde dolaşmaya devam etti.
+- Split horizon yalnız 2 router'lık döngüyü engeller, ≥3'lüyü engellemez.
+- Paket izi örneği (cap_static, speech_to_text): her router'da tahmin ~25–29 ms görünüyor,
+  paket g7→g8→g9→g0→a0→g1→a1→g2→g3→g4→a2→c0→a5→c3→a4→g5→g6→a3 dolaştı ve TTL ile düştü.
+  g1'deki yerel ajanın gerçek tahmini 74 ms iken komşular hâlâ 27 ms duyuruyordu.
+
+Ölçüm (1 seed, normal): cap_static'te ttl 712 + no_route 655 hata (~%10 istek), ortalama hop 3.2
+(baseline 1.3).
+
+Karar: CRT metriği = yol gecikmesi + ajanın BOŞTAKİ servis süresi (service_ms_mean).
+- Metrik artık sabit → DV tutarlı, hayalet rota yok.
+- Yük ayrı alanda (best_load) taşınmaya devam ediyor (proposal: "agents advertise their
+  capabilities and load" → karşılanıyor).
+- Anlık kuyruk gecikmesini veri düzlemi (Q-routing) öğreniyor.
+Rapor için çerçeve: kontrol düzlemi "nereye gidilebilir" (kararlı), veri düzlemi
+"şu an hangisi hızlı" (öğrenen). Klasik Q-routing iş bölümüyle uyumlu.
+
+Kullanmadığımız alternatifler:
+- Path-vector (BGP AS_PATH gibi rota yolunu taşımak): döngüden tamamen korur ama mesaj boyutu
+  hop sayısıyla büyür, ve CRT tasarımını büyük ölçüde değiştirirdi.
+- DSDV tarzı sıra numarası: hedef başına seq-no gerektirir, anycast (yetenek) hedeflerinde
+  doğrudan uygulanamıyor; ajan başına giriş tutmak tablo boyutunu ajan sayısına bağlardı.
+- EIGRP/DUAL tarzı feasibility condition: karmaşık, simülasyon/rapor için ağır.
+Bu konu raporda "açık problem" olarak da anılabilir: yük-duyarlı metrik + DV = döngü riski.
+
+
+----------------------------------------------------------------------------------
+3. KARAR: Router, yerel ajanının raporunu Q'ya da yazıyor (her adv_period, 100 ms)
+----------------------------------------------------------------------------------
+Sorun: klasik Q-routing patolojisi — kaçınılan aksiyon hiç güncellenmez.
+- Anlık yığılmada bir yerel ajanın Q'su şişiyor (örnek: a1'deki ajan Q = 121 ms, gerçek ~25 ms).
+- Herkes ondan kaçıyor → ona paket gitmiyor → yeni ölçüm gelmiyor → Q hiç düşmüyor.
+- Paketler uzak, "iyimser" yönlere gidip dolaşıyor (cap_q normal: hop 3.1, bekleme 10.9 ms
+  vs baseline 7.5 ms).
+
+Karar: router, ajanın kendisine her 100 ms'de gönderdiği raporu (CAP-ADV daemon'un zaten
+aldığı bilgi) yerel aksiyonun Q'suna aynı α kuralıyla bir gözlem olarak ekliyor.
+Gerekçe: router ile MEC ajanı aynı yerde; router'ın kendi ajanının kuyruğunu görmesi gerçekçi,
+yeni/gizli bilgi değil. Hâlâ Q-learning (üzerine yazma değil, α ile güncelleme). Uzak yönler
+hâlâ yalnız Q-ack ile öğreniliyor.
+
+Ölçüm (1 seed, ε=0.05, başarı; önce → sonra):
+  normal   0.874 → 0.915
+  heavy    0.532 → 0.670
+  failure  0.798 → 0.843
+  mobility 0.883 → 0.927
+
+Proposal/ödev açısından: ödeve aykırı değil (ödev Q-learning'in nasıl uygulanacağını
+söylemiyor). Proposal'daki "learns from observed delay, load and task success" ile uyumlu.
+
+
+----------------------------------------------------------------------------------
+4. KARAR: Çıkmaz sokakta geri dönüş (backtracking)
+----------------------------------------------------------------------------------
+Sorun: döngü önleme için paket ziyaret ettiği router'lara gönderilmiyor; bazen bir router'ın
+tüm adayları ziyaret edilmiş router'lara çıkıyor → istek "no_route" ile düşüyordu.
+
+Karar: aday kalmazsa paket bir önceki router'a geri gönderilir (TTL harcar), o router sıradaki
+adayını dener. Q-ack'te aday yoksa t = penalty_ms döner → o yön cezalandırılır.
+
+Ölçüm (1 seed, başarı; önce → sonra):
+  normal   0.915 → 0.925   (no_route 186 → 90)
+  heavy    0.670 → 0.669   (no_route 522 → 231)
+  failure  0.843 → 0.862
+  mobility 0.927 → 0.930
+Not: ingress'e kadar geri dönüp yine aday bulamayan paket iki router arasında gidip gelebilir;
+TTL bunu sınırlar (ttl hataları biraz arttı: normal 18 → 31).
+
+
+----------------------------------------------------------------------------------
+5. Küçük kararlar
+----------------------------------------------------------------------------------
+- Q tablosu CRT ile senkron: CRT'de olmayan aksiyon unutulur; geri gelen rota (ör. iyileşen
+  ajan) eski cezayla değil CRT tahminiyle (warm start) başlar.
+- cap_static'e de cap_q ile AYNI failover verildi (spesifikasyonda belirsizdi). Böylece
+  cap_static ↔ cap_q farkı yalnız öğrenmeden gelir (ablation temiz kalır).
+- Paket boyutu: veri yolu gecikmesinde baseline ile aynı payload boyutu kullanıldı
+  (IP başlığı da modellenmediği için CAP başlığı eklenmedi; adil karşılaştırma).
+- Görev teslim edildikten sonra kaybolan istekler (ajan çökünce kuyruktakiler) yeniden
+  yönlendirilmiyor, başarısız sayılıyor (CLAUDE.md §7.3). → Bkz. madde 15, proposal açığı.
+- Zaman aşımına uğramış istek ağda iletilmeye devam ediyor (ajan istemcinin vazgeçtiğini
+  bilemez); baseline'la aynı davranış.
+
+Test notu — "ε=0, α=0 ile cap_q ≈ cap_static" (CLAUDE.md §13 sağlama kontrolü):
+- Birebir aynı değil: Q girdisi oluşturulduğu andaki CRT tahminini tutuyor; simülasyonun ilk
+  ms'lerinde CRT henüz yakınsamamışken oluşan girdiler o değerde kalıyor. cap_static her zaman
+  güncel CRT'yi okuyor.
+- Normal yükte (%40) cap_static'in tek ajana yığılması sonuçları kaotik yapıyor; küçük fark
+  büyüyor (gecikme 83 vs 72 ms). Bu yüzden test düşük yükte (%5) ve "≈" olarak yazıldı.
+
+
+----------------------------------------------------------------------------------
+6. REDDEDİLDİ: Zamanla toparlanma (Predictive Q-routing tarzı recovery)
+----------------------------------------------------------------------------------
+Soru: yoğun anda yavaş ölçülen bir yol, yoğunluk geçince de "yavaş" sanılıp hiç
+kullanılmaz mı?
+Denenen: güncellenmeyen Q değeri CRT tahminine üstel olarak geri çekilir:
+  Q(t) = crt + (Q(t0) − crt) · exp(−(t − t0) / recovery_ms)
+(Choi & Yeung 1996, Predictive Q-routing fikri.)
+
+Ölçüm (3 seed, başarı; kapalı / 3000 / 1000 / 300 ms):
+  normal   0.940 / 0.892 / 0.839 / 0.792
+  heavy    0.795 / 0.766 / 0.747 / 0.704
+  failure  0.815 / 0.777 / 0.739 / 0.690
+  mobility 0.945 / 0.894 / 0.839 / 0.787
+Toparlanma ne kadar hızlıysa o kadar kötü.
+
+Neden kötü: hedef (boş ajan tahmini) fazla iyimser. Kaçınılan aksiyonların çoğu HAKLI olarak
+kaçınılmış (küçük kapasiteli ya da uzak). Toparlanma onları periyodik olarak "iyi" gösteriyor,
+herkes oraya yığılıyor.
+"Yoğunluk geçti ama unutuldu" sorununu zaten: (a) yerel ajan raporları (madde 3),
+(b) ε keşfi çözüyor.
+
+Karar: kodda var, config'te KAPALI (cap.q.recovery_ms: null). Raporda ablation sonucu
+olarak kullanılabilir.
+
+
+----------------------------------------------------------------------------------
+7. KORUNDU: CAP-ADV periyodu 100 ms (5 ms / 20 ms denendi)
+----------------------------------------------------------------------------------
+Soru: periyot 100 → 5 ms olursa?
+Ölçüm (1 seed, normal, 15 s; zaman aşımı = 3 × periyot):
+  periyot  cap_q başarı  gecikme  CAP-ADV trafiği  sim süresi
+  100 ms   0.913         45.8 ms  0.06 MB/s        1.5 s
+  20 ms    0.935         43.4 ms  0.31 MB/s        3.7 s
+  5 ms     0.948         40.5 ms  1.24 MB/s        11.1 s
+(veri trafiği kaba hesapla ~2 MB/s)
+
+Neden 100 ms'de kaldı:
+- Kontrol trafiği 20 kat artıyor; 5 ms'de veri trafiğinin yarısından fazlası.
+- Gerçekçi değil: OSPF hello 10 s, RIP 30 s; 100 ms zaten agresif.
+- Bilgi hop başına 1–10 ms bağlantı gecikmesiyle yayıldığı için tazelik zaten sınırlı.
+- Simülasyon ~7 kat yavaşlıyor (10 seed × senaryo × yük taraması için önemli).
+- cap_static değişmedi (o sırada yükü hiç kullanmıyordu) → cap_q'daki kazanç büyük olasılıkla
+  yerel ajan raporlarının sıklaşmasından. (Doğrulanmadı.)
+Fikir (yapılmadı): yerel ajan raporlarını ayrı, daha sık bir periyoda bağlamak
+(agent_report_period_ms); ajan-router aynı MEC'de, ağ trafiği yok.
+Rapor için: "kontrol trafiği ↔ performans" ödünleşimi figürü olabilir.
+
+
+----------------------------------------------------------------------------------
+8. KARAR: cap_static yükten haberdar (best_load kullanılıyor, eşik modu)
+----------------------------------------------------------------------------------
+Sorun 1: best_load alanı CAP-ADV'de taşınıyor ama HİÇBİR karar onu okumuyordu (ölü veri).
+  Proposal "agents advertise their capabilities and load" diyor → "ne işe yarıyor?" sorusu.
+Sorun 2: yükü görmeyen cap_static herkesi "boşken en hızlı" ajana yığıyor → normal yükte
+  bile başarı 0.44 (baseline 0.93, 1 seed). Kasten zayıf kurulmuş rakip gibi görünüyordu.
+
+Denenen modlar (cap.static_load):
+- none: yük yok sayılır.
+- threshold: load ≥ load_threshold olan yönleri ele, kalanlardan en düşük tahmin;
+  hepsi yüklüyse en az yüklü.
+- weighted: est_latency × (1 + load) en küçüğü.
+
+Ölçüm (3 seed, başarı):
+  senaryo   baseline  none   thr0.8  thr1.0  weighted  cap_q
+  normal    0.745     0.744  0.860   0.860   0.837     0.940
+  heavy     0.393     0.417  0.645   0.645   0.620     0.795
+  failure   0.710     0.640  0.736   0.736   0.692     0.815
+  mobility  0.806     0.749  0.860   0.860   0.840     0.945
+
+Karar: threshold, eşik 1.0 (varsayılan). Her senaryoda en iyisi, açıklaması en kolay.
+- Eşik 0.8 ile 1.0 aynı sonucu veriyor: load = k / n_servers, n_servers ≤ 4 → 0.75'ten sonraki
+  değer 1.0. Ayrıca load < 1 = boş sunucu var = bekleme yok; kuyruk load ≥ 1'de başlar.
+- Yan etki: yük gören cap_static daha çok dolaşıyor (hop 4–5, cap_q ~2.8): DV'nin en iyi
+  rotasından sapınca sonraki router o yönü bilmiyor, geri dönüp başka yol arıyor.
+Ablation cevabı: "yükü duyurmak yeterli mi?" → çok kazandırıyor ama öğrenme her senaryoda
++8–15 puan daha önde.
+
+
+----------------------------------------------------------------------------------
+9. REDDEDİLDİ: cap_q'ya yük eşiği
+----------------------------------------------------------------------------------
+Denenen: Q seçiminden önce load ≥ eşik yönleri ele (hepsi yüklüyse hepsi aday).
+Ölçüm (3 seed, başarı; eşiksiz / 1.0 / 2.0):
+  normal   0.940 / 0.902 / 0.927
+  heavy    0.795 / 0.721 / 0.750
+  failure  0.815 / 0.755 / 0.801
+  mobility 0.945 / 0.908 / 0.929
+Jain biraz arttı ama hop 2.8 → 3.4–4.7.
+Neden kötü: duyurulan yük 100 ms'ye kadar eski ve bir yönün yalnız EN İYİ ajanını temsil
+ediyor. Q aynı bilgiyi paket geri bildiriminden daha taze ve ayrıntılı (sürekli değer) öğreniyor;
+eşik Q'nun iyi bildiği yönleri eski bilgiyle kesiyor.
+Karar: eklenmedi, kod geri alındı.
+Rapor için: öğrenen yönlendirmede duyurulan yük karar için değil, öğrenmeyen yöntem
+(cap_static) ve yeni yönlerin başlangıcı için değerli.
+
+
+----------------------------------------------------------------------------------
+10. TARTIŞILDI, YAPILMADI: Tetiklemeli yayın (triggered update)
+----------------------------------------------------------------------------------
+Soru: ajan yükü değişince 100 ms beklemeden yayın yapsa?
+Düz hali sorunlu:
+- Yük her görev geliş/bitişinde değişir → saniyede yüzlerce CAP-ADV + router'lar iletir →
+  mesaj patlaması (5 ms denemesinden de kötü).
+- "Ajan boşaldı" haberi herkese aynı anda ulaşırsa herkes aynı anda oraya yönelir (sürü).
+Makul hali (öneri):
+- Yalnız eşik geçişinde tetikle (load 1'i geçince / altına inince).
+- Minimum aralık (ör. 20 ms; RIP/OSPF'teki gibi) → eşik etrafında salınım fırtınası olmaz.
+- Yalnız "dolu" haberi hızlı yayılsın, "boşaldı" normal periyodu beklesin (sürüyü azaltır).
+cap_static (eşik modu) ile çok uyumlu; cap_q'ya katkısı muhtemelen az.
+Durum: yapılmadı; istenirse "yük bilgisini hızlı yaymak öğrenmenin yerini tutar mı?"
+deneyi olarak eklenebilir.
+
+
+----------------------------------------------------------------------------------
+11. ANALİZ: Başarı oranının tavanı
+----------------------------------------------------------------------------------
+Soru: başarı baseline'ın ne kadar üstüne çıkabilir (max 1)?
+- 1'e ulaşılamaz: servis süresi üstel dağılımlı; ajan boşken bile bazı görevler deadline'ı
+  (3 × base + 30 ms) aşar.
+- Tavan = ideal "kâhin": kuyruk yok, her istek zamanında bitme olasılığı en yüksek ajana.
+  P(zamanında) = 1 − exp(−(D − ağ) / service_ms_mean).
+Ölçüm (normal config, hotspot yok, 3 seed):
+  yük   tavan  baseline  cap_q
+  %2    0.99   0.950     0.955
+  %40   0.99   0.745     0.940   → mümkün kazancın ~%80'i
+  %90   <0.99  0.475     0.849   (kâhin kuyruğu yok sayıyor, gerçek tavan daha düşük)
+Düşük yükte ikisi aynı (beklenen sağlama). Fark yükle büyüyor → fig_load_sweep en güçlü figür.
+
+
+----------------------------------------------------------------------------------
+12. KORUNDU: ε = 0.05 (sabit)
+----------------------------------------------------------------------------------
+Ölçüm (3 seed, başarı):
+  senaryo   ε=0    0.05   0.07   0.10   0.15
+  normal    0.953  0.940  0.939  0.935  0.923
+  heavy     0.776  0.795  0.791  0.809  0.812
+  failure   0.809  0.815  0.805  0.808  0.800
+  mobility  0.950  0.945  0.941  0.935  0.924
+ε arttıkça: Jain her senaryoda artıyor (normal 0.739 → 0.809), hop artıyor (2.8 → 3.2).
+Yorum: sakin yükte keşif = kasten kötü seçim (zarar); yoğun/değişken yükte keşif "boşalmış
+ama yavaş sanılan" yolları yeniden buluyor (fayda). Failure'da eğilim yok (±1 puan, gürültü).
+Karar: 0.05 — hiçbir senaryoda en kötü değil, en iyiden en fazla ~1.7 puan geride.
+epsilon_decay işe yaramaz: keşfi sıfıra indirir, heavy'de keşfe sürekli ihtiyaç var.
+(Erken ölçüm, yerel raporlardan önce, 1 seed: normal ε=0 0.882 vs 0.05 0.874;
+heavy 0.446 vs 0.532 — aynı eğilim.)
+
+
+----------------------------------------------------------------------------------
+13. REDDEDİLDİ: Uyarlanabilir ε
+----------------------------------------------------------------------------------
+Fikir: tahminler gerçekten çok sapıyorsa (ortam değişiyor) keşif artsın, sakinken azalsın.
+  ε_router = epsilon_max × min(1, ortalama_göreli_hata / td_scale)
+  göreli hata = |target − Q| / Q, router başına EWMA (td_smoothing).
+Tasarım notu: tekil görev bitiş süreleri hataya DAHİL EDİLMEDİ. Üstel servis süresinde tek
+örneğin ortalamadan göreli sapması ortalama ~%74 (2/e) → ε hep tepede kalırdı. Yalnız beklenen
+değere dayalı güncellemeler (Q-ack, ajan raporu, ceza) ölçülüyor.
+td_smoothing = 0.01.
+
+Ölçüm (3 seed, başarı; parantezde kullanılan ortalama ε):
+  senaryo   sabit 0.05     max.15/sc.1    max.15/sc.2    max.15/sc.4    max.25/sc.4
+  normal    0.940 (0.050)  0.924 (0.148)  0.927 (0.145)  0.932 (0.098)  0.915 (0.184)
+  heavy     0.795 (0.050)  0.816 (0.149)  0.813 (0.148)  0.815 (0.103)  0.826 (0.192)
+  failure   0.815 (0.050)  0.805 (0.149)  0.805 (0.145)  0.798 (0.104)  0.794 (0.195)
+  mobility  0.945 (0.050)  0.922 (0.149)  0.922 (0.145)  0.934 (0.099)  0.916 (0.182)
+
+Neden işe yaramadı: ortalama ε her senaryoda AYNI (ör. sc.4'te hepsi ~0.10). Mekanizma
+"ortam değişiyor mu"yu ayırt edemiyor; pratikte daha yüksek bir sabit ε gibi davranıyor
+(heavy +2–3 puan, diğerleri −1–3 puan — madde 12'deki sabit ε taramasıyla aynı tablo).
+Sebep: göreli tahmin hatası sakin yükte bile yüksek. Q-ack'ler ve ajan raporları anlık kuyruk
+durumuna göre zaten dalgalanıyor; bu doğal gürültü, gerçek değişim sinyalini bastırıyor.
+Karar: eklenmedi, kod geri alındı. Sabit ε = 0.05 kaldı.
+Olası gelecek iş (raporda açık problem): değişimi gürültüden ayıran bir sinyal (ör. hatanın
+işaretli ortalaması / trend, ya da kısa-uzun pencere karşılaştırması).
+
+
+----------------------------------------------------------------------------------
+14. Baseline (ip_directory) — hatırlatma
+----------------------------------------------------------------------------------
+Dizin sorgusu (gerçek RTT) → kullanıcıya en yakın ajan (yük görmez, DNS-GSLB gibi) →
+30 s önbellek (handover sonrası da eski cevap) → en kısa yol. Arıza: istemci timeout'la fark
+eder; dizin 5 s'lik health-check ile. Dolu ajan hemen hata döner (HTTP 503 gibi).
+Güçlü varyant ip_directory_lb: round-robin. Parametreler config'te görünür (adil baseline).
+
+
+----------------------------------------------------------------------------------
+15. PROPOSAL'A GÖRE AÇIKLAR (henüz yapılmadı)
+----------------------------------------------------------------------------------
+- "if the chosen agent fails OR VIOLATES ITS QoS BOUND, the router reselects" → QoS ihlalinde
+  yeniden seçim yok (yalnız ölü/dolu ajanda). Öneri: teslimde ajanın tahmini cevap süresi kalan
+  deadline'ı aşıyorsa başka ajan dene. [Önem: yüksek]
+- Ajan çökünce kuyruktaki görevler başka ajana yönlendirilmiyor. [orta]
+- QoS'ta cost: başlıkta max_cost var, yönlendirme kullanmıyor; CAP-ADV'de maliyet alanı yok. [orta]
+- "or agent migration" → ajan göçü modellenmedi (step 6'da mobility'ye eklenebilir). [düşük]
+- Semantik ön-uç (step 9, proposal'da "optional"); şekildeki CRT "similarity" alanı. [planlı]
+- mobility senaryosunda baseline neredeyse hiç zarar görmüyor (CLAUDE.md beklentisiyle
+  çelişiyor) → senaryo ayarı, step 6'da ele alınacak.
