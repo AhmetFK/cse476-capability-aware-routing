@@ -8,7 +8,7 @@ from capnet.metrics import COMPONENTS, jain_index
 from capnet.simulation import Simulation, load_config
 from capnet.users import max_latency_ms
 
-BASELINES = ("ip_directory", "ip_directory_lb")
+METHODS = ("ip_directory", "ip_directory_lb", "cap_static", "cap_q")
 
 
 def small_cfg(scenario="normal", **sim):
@@ -28,7 +28,7 @@ def test_jain_index():
     assert jain_index([0, 0]) == 1.0
 
 
-@pytest.mark.parametrize("method", BASELINES)
+@pytest.mark.parametrize("method", METHODS)
 def test_every_request_is_closed_once(method):
     _, m = run(small_cfg(), method)
     assert m.records and all(r.closed for r in m.records)
@@ -38,7 +38,7 @@ def test_every_request_is_closed_once(method):
     assert round(s["success_rate"] * s["requests"]) + fails == s["requests"]
 
 
-@pytest.mark.parametrize("method", BASELINES)
+@pytest.mark.parametrize("method", METHODS)
 def test_latency_components_sum_to_e2e(method):
     _, m = run(small_cfg(), method)
     replied = [r for r in m.records if not math.isnan(r.e2e_ms)]

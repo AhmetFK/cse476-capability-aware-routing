@@ -291,7 +291,8 @@ CAP-ADV mesajı ve CAP başlığı için ayrıca **bayt cinsinden boyut** hesapl
 - **CRT girdisi:** `capability_prefix → {next_hop: (hops, est_latency_ms, load, trust, last_update_ms)}`.
 - Girdiler `adv_timeout_ms` (ör. 3 × adv_period) içinde yenilenmezse silinir → **ajan arızası kontrol düzleminden bu şekilde öğrenilir.**
 - CAP-ADV tam tablodur: bir komşunun duyurusunda artık olmayan yetenek için o komşu üzerinden giden yol **hemen** geri çekilir (implicit withdrawal; timeout'u beklemez).
-- `est_latency_ms` = o yön üzerinden görevin tamamlanmasına kadar beklenen süre (ağ + kuyruk + servis); yerel ajan için `Agent.expected_response_ms()`. Q-routing'in warm-start değeri budur.
+- `est_latency_ms` = o yön üzerinden görevin **boş ajanda** tamamlanma süresi (ağ + servis); yerel ajan için `service_ms_mean`. Q-routing'in warm-start değeri budur. Yük ayrı alanda (`best_load`) taşınır; anlık kuyruk gecikmesini Q-routing öğrenir.
+  - **Neden kuyruk metriğe girmiyor:** yük her periyotta inip çıktığı için metrik sürekli yükselir; yükselen DV metriği ≥3 router'lık döngülerde eski düşük tahminleri dolaştırır (count-to-infinity, "hayalet rota"). Ölçüm (seed 1, normal, 30 s): yüke bağlı metrikle `cap_static` isteklerinin ~%10'u `ttl`/`no_route` ile düştü. Raporda kontrol/veri düzlemi iş bölümü olarak anlatılacak.
 - Split horizon (bir girişi geldiği komşuya geri duyurma) ile döngüleri azalt. Split horizon'ın engelleyemediği ≥3 router'lık döngülerde count-to-infinity, `cap.ttl` kadar hop sınırıyla durur (bir yeteneğin tüm ajanları ölürse yollar ~2 s'de her yerden silinir — raporda açık problem; anycast hedefler için DSDV tarzı seq-no doğrudan uygulanamıyor).
 - **Aggregation (opsiyonel, config `cap.aggregate: true`)**: core router'lar alt dallarda aynı üst dalı (`vision/*`) tek girdi olarak tutar. **CRT boyutunu** aggregation açık/kapalı ölç.
   - **Doğruluk kuralı:** core router, X komşusu üzerinden giden yolları ancak X dalın bildiği **tüm** üyelerini sunuyorsa `vision/*`'a birleştirir; metrikler muhafazakârdır (en kötü gecikme/hop/yük, en düşük güven). Böylece `vision/*` ile X'e giden her istek X'in arkasında bir ajan bulur.
@@ -322,6 +323,9 @@ Q_x(c, y) ← Q_x(c, y) + α · (s + t − Q_x(c, y))
 ```
 
 - `y` paketi yerel bir ajana verirse, `t` = ajanın o anki beklenen bekleme + servis süresi (tahmin), görev bitince **gerçek** kuyruk + servis süresiyle yerel aksiyon güncellenir.
+- **Yerel aksiyonların toparlanması:** router her `adv_period_ms`'de bağlı canlı ajanlarının `expected_response_ms()` raporunu yerel aksiyona örnek olarak verir. Bu olmadan, anlık yığılmada şişen bir yerel Q'dan herkes kaçar, ona trafik gitmediği için de hiç düzelmez (ölçüm: normal senaryoda başarı 0.87 → 0.92).
+- **Çıkmaz sokak:** ziyaret edilmemiş aday kalmazsa paket bir önceki router'a geri gönderilir (backtracking; TTL harcar), Q-ack'teki `penalty_ms` o yönü cezalandırır.
+- Q tablosu CRT ile senkron tutulur: CRT'de olmayan aksiyon unutulur, geri gelen rota warm-start'tan başlar.
 - **Başarısızlık cezası:** ajan ölü/reddetti/QoS ihlal ettiyse ilgili aksiyon `Q ← Q + α·(penalty_ms − Q)` ile cezalandırılır (`penalty_ms` ör. 500).
 - Geri bildirim mesajları (Q-routing "ack"leri) ihmal edilebilir boyutta kabul edilebilir ama **sayıları** kontrol yükü metriğine eklensin.
 - `α` (ör. 0.3), `epsilon`, `penalty_ms` config'ten. **Ablation** için bunlar taranabilsin.
@@ -344,7 +348,7 @@ UE handover yaptığında yeni isteklerin ingress'i yeni gNB'dir. CAP'te istek d
 | Kod adı | Açıklama | Neden var |
 |---|---|---|
 | `ip_directory` | **Baseline:** IP + merkezi dizin | Proposal'daki ana karşılaştırma |
-| `cap_static` | CAP adresleme + CRT, ama Q-learning yok: CRT'de en düşük `est_latency` (veya en az hop) | **Ablation:** kazancın ne kadarı adreslemeden, ne kadarı öğrenmeden geliyor |
+| `cap_static` | CAP adresleme + CRT, ama Q-learning yok: CRT'de en düşük `est_latency`; failover `cap_q` ile aynı | **Ablation:** kazancın ne kadarı adreslemeden, ne kadarı öğrenmeden geliyor |
 | `cap_q` | **Önerilen:** CAP + CRT + Q-routing + failover | Ana yöntem |
 | `cap_q_semantic` | `cap_q` + serbest metin niyetten yetenek çıkarımı | Opsiyonel; semantik ön-uç doğruluğu + ek gecikme |
 

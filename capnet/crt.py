@@ -201,8 +201,12 @@ class ControlPlane:
         now = self.engine.now
         for agent in self.agents:  # 1. agent reports (local, no link delay)
             if agent.alive:
+                # The DV metric is the *idle* response time: a load-driven metric would rise
+                # and fall every period, and rising metrics leave stale low estimates
+                # circulating in >=3-router loops (count-to-infinity). Load is carried
+                # separately (best_load); the data plane learns the current delay (Q-routing).
                 self.crts[agent.router].update(agent.capability, local_hop(agent), Route(
-                    agent.expected_response_ms(), 0, agent.load(), agent.trust, now))
+                    agent.service_ms_mean, 0, agent.load(), agent.trust, now))
                 self.metrics.count_control("agent_report", agent_report_size(self.sizes))
         for crt in self.crts.values():  # 2. expiry
             crt.expire(now, self.timeout_ms)
