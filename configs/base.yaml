@@ -114,6 +114,9 @@ cap:
     epsilon: 0.05
     epsilon_decay: 1.0       # multiplied into epsilon every adv period (1.0 = constant)
     penalty_ms: 500.0
+    recovery_ms: null        # ablation: unused Q values drift back to the CRT estimate with this
+                             # time constant (ms). Off by default: it lowered success in every
+                             # scenario (CLAUDE.md section 8.3). null -> plain Boyan & Littman
 
 baseline:
   directory_proc_ms: 1.0

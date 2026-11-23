@@ -141,7 +141,7 @@ class CapQ(CapStatic):
         q = self.cfg["q"]
         self.alpha, self.epsilon0, self.epsilon_decay = q["alpha"], q["epsilon"], q["epsilon_decay"]
         self.penalty_ms = q["penalty_ms"]
-        self.q = {r: QTable() for r in sim.topo.graph.nodes}
+        self.q = {r: QTable(q["recovery_ms"]) for r in sim.topo.graph.nodes}
 
     def start(self) -> None:
         super().start()
@@ -162,23 +162,25 @@ class CapQ(CapStatic):
         return self.epsilon0 * self.epsilon_decay ** periods
 
     def observe(self, router: str, capability: str, routes: dict[str, Route]) -> None:
-        self.q[router].sync(capability, {nh: r.est_latency_ms for nh, r in routes.items()})
+        self.q[router].sync(capability, {nh: r.est_latency_ms for nh, r in routes.items()},
+                            self.sim.engine.now)
 
     def choose(self, router: str, capability: str, options: dict[str, Route]) -> str:
-        return self.q[router].choose(capability, options, self.epsilon, self.sim.rng)
+        return self.q[router].choose(capability, options, self.epsilon, self.sim.rng,
+                                     self.sim.engine.now)
 
     def learn(self, router: str, capability: str, action: str, target_ms: float) -> None:
-        self.q[router].update(capability, action, target_ms, self.alpha)
+        self.q[router].update(capability, action, target_ms, self.alpha, self.sim.engine.now)
 
     def feedback(self, router: str, prev: str, header: CAPHeader, link_ms: float) -> None:
         """Send t = best estimate among actions not leading back along the path."""
-        row = self.q[router].row(header.capability)
-        estimates = [v for action, v in row.items() if action not in header.hops]
+        q = self.q[router].estimates(header.capability, self.sim.engine.now)
+        estimates = [v for action, v in q.items() if action not in header.hops]
         t = min(estimates) if estimates else self.penalty_ms
         size = self.sim.cfg["packets"]["q_ack"]
         self.sim.metrics.count_control("q_ack", size)
-        self.sim.engine.schedule(self.sim.topo.link_delay(router, prev, size), self.q[prev].update,
-                                 header.capability, router, link_ms + t, self.alpha)
+        self.sim.engine.schedule(self.sim.topo.link_delay(router, prev, size), self.learn,
+                                 prev, header.capability, router, link_ms + t)
 
     def on_task_done(self, req: Request, agent: Agent, task: Task) -> None:
         self.learn(agent.router, req.capability, local_hop(agent), task.wait_ms + task.service_ms)

@@ -23,31 +23,42 @@ def run(cfg, method):
 
 def test_sync_warm_starts_and_forgets():
     q = QTable()
-    q.sync("c", {"y": 10.0, "local:a": 20.0})
-    assert q.row("c") == {"y": 10.0, "local:a": 20.0}
-    q.update("c", "y", 50.0, alpha=0.5)
-    q.sync("c", {"y": 99.0, "z": 30.0})   # y keeps its learned value, a is forgotten, z is new
-    assert q.row("c") == {"y": 30.0, "z": 30.0}
-    q.update("c", "gone", 1.0, alpha=0.5)  # feedback for a forgotten action is ignored
-    assert "gone" not in q.row("c")
+    q.sync("c", {"y": 10.0, "local:a": 20.0}, now_ms=0)
+    assert q.estimates("c", 0) == {"y": 10.0, "local:a": 20.0}
+    q.update("c", "y", 50.0, alpha=0.5, now_ms=0)
+    q.sync("c", {"y": 99.0, "z": 30.0}, now_ms=0)   # y keeps its value, a is forgotten, z is new
+    assert q.estimates("c", 0) == {"y": 30.0, "z": 30.0}
+    q.update("c", "gone", 1.0, alpha=0.5, now_ms=0)  # feedback for a forgotten action is ignored
+    assert "gone" not in q.estimates("c", 0)
 
 
 def test_update_rule():
     q = QTable()
-    q.sync("c", {"y": 100.0})
-    q.update("c", "y", 40.0, alpha=0.25)   # Q + alpha * (target - Q)
-    assert q.row("c")["y"] == pytest.approx(85.0)
-    q.update("c", "y", 40.0, alpha=0.0)
-    assert q.row("c")["y"] == pytest.approx(85.0)
+    q.sync("c", {"y": 100.0}, now_ms=0)
+    q.update("c", "y", 40.0, alpha=0.25, now_ms=0)   # Q + alpha * (target - Q)
+    assert q.estimates("c", 0)["y"] == pytest.approx(85.0)
+    q.update("c", "y", 40.0, alpha=0.0, now_ms=0)
+    assert q.estimates("c", 1e9)["y"] == pytest.approx(85.0)  # no recovery: value is kept
+
+
+def test_recovery_drifts_back_to_the_crt_estimate():
+    q = QTable(recovery_ms=100.0)
+    q.sync("c", {"y": 20.0}, now_ms=0)
+    q.update("c", "y", 420.0, alpha=0.5, now_ms=0)    # a burst: Q = 220
+    assert q.estimates("c", 0)["y"] == pytest.approx(220.0)
+    assert q.estimates("c", 100)["y"] == pytest.approx(20 + 200 / np.e)
+    assert q.estimates("c", 10_000)["y"] == pytest.approx(20.0)
+    q.update("c", "y", 20.0, alpha=0.0, now_ms=100)   # an update restarts the clock from Q(100)
+    assert q.estimates("c", 100)["y"] == pytest.approx(20 + 200 / np.e)
 
 
 def test_epsilon_greedy():
     q = QTable()
-    q.sync("c", {"a": 3.0, "b": 1.0, "c": 2.0})
+    q.sync("c", {"a": 3.0, "b": 1.0, "c": 2.0}, now_ms=0)
     rng = np.random.default_rng(0)
-    assert all(q.choose("c", ["a", "b", "c"], 0.0, rng) == "b" for _ in range(50))
-    assert q.choose("c", ["a", "c"], 0.0, rng) == "c"   # best among the allowed options only
-    picks = {q.choose("c", ["a", "b", "c"], 1.0, rng) for _ in range(100)}
+    assert all(q.choose("c", ["a", "b", "c"], 0.0, rng, 0) == "b" for _ in range(50))
+    assert q.choose("c", ["a", "c"], 0.0, rng, 0) == "c"   # best among the allowed options only
+    picks = {q.choose("c", ["a", "b", "c"], 1.0, rng, 0) for _ in range(100)}
     assert picks == {"a", "b", "c"}
 
 
