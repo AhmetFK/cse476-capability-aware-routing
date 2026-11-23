@@ -1,0 +1,129 @@
+# Shared parameters for every scenario. Scenario files (normal/heavy/failure/
+# mobility.yaml) override only the keys they change.
+# Units: all times in ms, sizes in bytes, bandwidth in bit/s.
+
+scenario: base
+
+sim:
+  seed: 1
+  sim_time_ms: 60000
+  warmup_ms: 5000            # excluded from metrics (Q learning + CRT convergence)
+
+topology:
+  type: tiered               # tiered | waxman
+  n_core: 4                  # full mesh
+  n_aggregation: 6           # each linked to 2 core routers
+  n_edge: 10                 # gNB + MEC; each linked to 1-2 aggregation routers + ring
+  core_core_delay_ms: [5.0, 10.0]   # uniform [low, high]
+  agg_core_delay_ms: [2.0, 5.0]
+  edge_agg_delay_ms: [1.0, 3.0]
+  edge_ring_delay_ms: [1.0, 2.0]    # neighbouring gNBs
+  edge_agg_links: [1, 2]            # uplinks per edge router (uniform int)
+  bandwidth_bps: 1.0e9
+  router_proc_ms: 0.05
+  waxman:                    # only used when type == waxman (scalability study)
+    n_routers: 50
+    alpha: 0.4
+    beta: 0.2
+    delay_ms: [1.0, 10.0]
+
+capabilities:
+  # name -> base service time (ms). Listed in popularity order (rank 1 first).
+  base_service_ms:
+    vision/object_detection: 20.0
+    language/translation: 15.0
+    speech/speech_to_text: 30.0
+    language/summarization: 40.0
+    vision/image_captioning: 25.0
+  zipf_s: 0.8                # request popularity ~ 1 / rank^s
+
+agents:
+  per_capability: [2, 4]     # uniform int
+  edge_fraction: 0.5         # share of agents placed at edge MECs (rest at core/aggregation)
+  edge_servers: [1, 2]       # n_servers for edge agents (small capacity)
+  central_servers: [3, 4]    # n_servers for core/aggregation agents (large capacity)
+  speed_factor: [0.5, 2.0]   # service_ms_mean = base_service_ms * factor
+  service_dist: exponential  # exponential | lognormal
+  lognormal_sigma: 0.5
+  max_queue: 20              # tasks waiting beyond busy servers; full -> drop
+  trust: [0.5, 1.0]
+  cost: [1.0, 5.0]
+
+users:
+  n_users: 60
+  load_factor: 0.40          # offered load / total agent capacity
+  lambda_per_user: null      # req/s; null -> derived from load_factor
+  radio_ms: 2.0              # UE <-> gNB one-way delay, mean
+  radio_jitter_ms: 1.0       # uniform +/- jitter
+  size_bytes: 2000           # request payload
+  reply_size_bytes: 1000
+  mobility: false
+  handover_interval_ms: 3000 # mean of exponential inter-handover time
+
+hotspot:                     # heavy scenario: one region hammers one capability
+  enabled: false
+  capability: vision/object_detection
+  n_gnbs: 3                  # adjacent gNBs forming the hot region
+  fraction: 0.6              # share of requests from hot-region UEs going to this capability
+
+failure:
+  enabled: false
+  capability: most_popular   # or an explicit capability name
+  n_agents: 2                # busiest agents of that capability fail
+  at_frac: 0.333             # failure time = at_frac * sim_time_ms
+  recover_frac: null         # e.g. 0.667 -> agents come back; null -> stay dead
+
+qos:
+  latency_factor: 3.0        # max_latency_ms = base_service_ms * factor + slack
+  latency_slack_ms: 30.0
+  min_trust: 0.0
+  timeout_factor: 2.0        # request closed as failed after factor * max_latency_ms
+
+packets:                     # on-the-wire field sizes (bytes), used for overhead metrics
+  cap_header:
+    capability_id: 4         # hash of hierarchical name
+    qos: 8                   # max_latency (2) + min_trust (1) + max_cost (2) + flags/reserved (3)
+    src_agent_id: 8
+    flow_id: 4
+    ttl: 1
+  cap_adv:
+    origin_router: 8
+    seq_no: 4
+    entry_count: 2
+    entry:                   # per capability (or aggregate) entry
+      capability_id: 4
+      prefix_len: 1
+      best_load: 2
+      est_latency_ms: 2
+      min_hops: 1
+      max_trust: 1
+  q_ack: 12                  # Q-routing feedback message
+
+cap:
+  ttl: 16
+  max_retries: 3
+  adv_period_ms: 100
+  adv_timeout_ms: 300        # CRT entry expires if not refreshed (3 x adv_period)
+  split_horizon: true
+  aggregate: false           # hierarchical CRT aggregation at core routers
+  q:
+    alpha: 0.3
+    epsilon: 0.05
+    epsilon_decay: 1.0       # multiplied into epsilon every adv period (1.0 = constant)
+    penalty_ms: 500.0
+
+baseline:
+  directory_proc_ms: 1.0
+  dns_ttl_ms: 30000
+  health_check_period_ms: 5000
+  query_size_bytes: 100
+  lb_round_robin: false      # true -> ip_directory_lb variant
+
+semantic:
+  model: all-MiniLM-L6-v2    # falls back to TF-IDF if unavailable
+  similarity_threshold: 0.3
+  lookup_ms: 2.0             # extra ingress delay in cap_q_semantic
+
+metrics:
+  window_ms: 1000            # sliding window for timelines / convergence
+  recovery_fraction: 0.9     # failover time: back to 90% of pre-failure success

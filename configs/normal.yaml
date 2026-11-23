@@ -1,0 +1,5 @@
+# Normal load: ~40% of total agent capacity, no failures, no mobility.
+# Overrides configs/base.yaml.
+scenario: normal
+users:
+  load_factor: 0.40

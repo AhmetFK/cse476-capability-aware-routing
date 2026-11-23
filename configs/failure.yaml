@@ -1,0 +1,7 @@
+# The busiest agents of the most popular capability crash at T/3.
+# Overrides configs/base.yaml.
+scenario: failure
+users:
+  load_factor: 0.40
+failure:
+  enabled: true

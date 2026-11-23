@@ -1,0 +1,7 @@
+# Frequent handovers (mean 3 s) between neighbouring gNBs.
+# Overrides configs/base.yaml.
+scenario: mobility
+users:
+  load_factor: 0.40
+  mobility: true
+  handover_interval_ms: 3000

@@ -1,0 +1,9 @@
+networkx>=3.2
+numpy>=1.26
+matplotlib>=3.8
+pyyaml>=6.0
+pytest>=8.0
+scikit-learn>=1.4
+pandas>=2.1
+# Optional (semantic front-end); TF-IDF is used when this is not installed:
+# sentence-transformers>=2.6
