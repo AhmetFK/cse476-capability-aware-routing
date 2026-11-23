@@ -114,6 +114,7 @@ Ek olarak (rapor analizi için): kontrol trafiği yükü, CRT boyutu (aggregatio
 - Semantik ön-uç için: `scikit-learn` (TF-IDF, varsayılan) ve **opsiyonel** `sentence-transformers` (kuruluysa kullan, değilse TF-IDF'e düş).
 - **SimPy kullanma**; `heapq` tabanlı ~50 satırlık kendi discrete-event motorumuzu yazıyoruz (raporda açıklaması kolay).
 - **Her şey seed'li ve tekrarlanabilir** olmalı: tek bir `numpy.random.Generator` simülasyona enjekte edilir; global `random` kullanılmaz.
+  Bu tek seed'den `simulation.make_streams()` ile adlandırılmış alt akışlar türetilir (`topology`, `agents`, `users`, `routing`); böylece yöntemin rastgele seçimleri topolojiyi, ajan yerleşimini ve istek varışlarını kaydırmaz (common random numbers — yöntemler aynı iş yükünü görür).
 - Tüm parametreler `configs/*.yaml` içinde; kodda sihirli sayı olmasın.
 - Zaman birimi: **milisaniye (ms)**, float.
 - Tip ipuçları + `dataclass` kullan. Docstring'ler kısa ve Türkçe veya İngilizce (tutarlı ol — **İngilizce önerilir**, rapor İngilizce).
@@ -158,6 +159,7 @@ Ek olarak (rapor analizi için): kontrol trafiği yükü, CRT boyutu (aggregatio
 └── tests/
     ├── test_engine.py
     ├── test_capabilities.py
+    ├── test_model.py          # config, topology, agents, users
     ├── test_crt.py
     ├── test_qrouting.py
     └── test_end_to_end.py
@@ -225,6 +227,10 @@ class Agent:
 
 - `n_users` UE (ör. 60), her biri bir gNB'ye bağlı (başlangıçta uniform rastgele).
 - Her UE Poisson süreciyle istek üretir; oran `lambda_per_user` (istek/s). Toplam yük, senaryo ile ayarlanır.
+  - **Yük tanımı (`users.load_factor`):** `lambda_per_user: null` ise toplam oran, **darboğaz yeteneğin** kullanımı `load_factor` olacak şekilde seçilir:
+    `ρ_c = λ·p_c / C_c`, `C_c = Σ n_servers / service_ms_mean` (c'nin ajanları), `λ = load_factor · min_c(C_c / p_c)`.
+    Böylece ideal yük dengelemede hiçbir yetenek `load_factor`'ü aşmaz (toplam kapasite oranıyla tanımlansaydı Zipf popülerliği yüzünden popüler yetenek %40 "normal" yükte bile taşabilirdi). Hotspot bunun üzerine ek yük bindirir.
+  - **Hotspot:** `hotspot.n_gnbs` ardışık gNB (halkada komşu) sıcak bölgedir; buradaki UE'lerin isteklerinin `fraction` kadarı `hotspot.capability`'ye gider.
 - Her istek: yetenek (popülerlik dağılımından), QoS (`max_latency_ms` yeteneğe göre, ör. base_service × 3 + 30 ms; `min_trust`), `size_bytes`.
 - **UE–gNB radyo bağlantısı:** sabit + küçük rastgele gecikme (`radio_ms`, ör. 2 ± 1 ms). Fiziksel katmanı modellemiyoruz.
 - **Mobilite:** UE'ler `handover_interval_ms` sürede bir (üstel) komşu bir gNB'ye geçer (gNB halkası/komşuluğu üzerinde rastgele yürüyüş). Mobility senaryosunda aktif.
