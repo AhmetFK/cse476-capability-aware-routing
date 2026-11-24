@@ -155,6 +155,7 @@ Ek olarak (rapor analizi için): kontrol trafiği yükü, CRT boyutu (aggregatio
 │   ├── run_all.py             # 4 senaryonun hepsi
 │   ├── sweep_load.py          # yük taraması (λ ekseni)
 │   ├── ablation.py            # step 8: α×ε, CAP-ADV periyodu, aggregation, ölçek (Waxman)
+│   ├── semantic_eval.py       # step 9: niyet eşleme doğruluğu + cap_q_semantic (4 senaryo)
 │   └── plot_results.py        # results/*.csv → results/figures/*
 ├── results/                   # (git'e yalnızca küçük CSV'ler + figürler)
 └── tests/
@@ -163,6 +164,7 @@ Ek olarak (rapor analizi için): kontrol trafiği yükü, CRT boyutu (aggregatio
     ├── test_model.py          # config, topology, agents, users
     ├── test_crt.py
     ├── test_qrouting.py
+    ├── test_semantic.py
     └── test_end_to_end.py
 ```
 
@@ -431,6 +433,8 @@ Ayrıca `results/summary_<senaryo>.csv` ve raporda doğrudan kullanılabilecek *
 - Embed et (sentence-transformers `all-MiniLM-L6-v2` varsa; yoksa TF-IDF + cosine), yetenek başına centroid tut, en yakın centroid'e eşle; benzerlik eşiğinin altında kalırsa "eşleşme yok".
 - Ayrı bir test setinde **eşleme doğruluğu** + **ek gecikme** ölç; `cap_q_semantic` modunda bu gecikme ingress router'a eklenir.
 - Embedding modeli ağ indirimi gerektiriyorsa ve indirilemiyorsa TF-IDF ile devam et, bunu loga yaz.
+- **Uygulama (step 9):** UE'ler `cap_q_semantic`'te yetenek adı yerine ayrı tutulan test niyetlerinden birini gönderir (`semantic` rastgele akışı); ingress router eşler, `lookup_ms` ekler (gecikme bileşenlerinde `directory_ms` = ad çözümleme). Eşleşme yoksa `no_match`, yanlış eşleşmede istek yanlış yeteneğe gider ve `wrong_capability` ile başarısız olur (yanlış ajanın kapasitesini de harcar).
+- **Ölçüm (TF-IDF karakter 2–4-gram, eşik 0.3; sentence-transformers kurulu değil):** test niyetlerinde doğruluk %96 (25 niyetten 24; "write out what the speaker says in this recording" → captioning), alan dışı niyetlerin hepsi reddedildi, eşleme ~0.5 ms/sorgu. `cap_q_semantic` başarısı (10 seed; `cap_q`'ya göre): normal 0.900 (0.933), heavy 0.601 (0.634), failure 0.857 (0.893), mobility 0.901 (0.933). Kaybın neredeyse tamamı yanlış eşlenen tek niyetten (speech isteklerinin 1/5'i ≈ tüm isteklerin %3'ü); 2 ms ek gecikmenin payı küçük (`fig_semantic`, `history.txt` madde 23).
 - Kompozit niyetler ("translate & summarise") kapsam dışı; raporda açık problem olarak anılacak. İstenirse basit bir ayrıştırıcıyla iki ardışık görev zinciri olarak denenebilir (stretch goal).
 
 ---
@@ -465,6 +469,7 @@ python -m experiments.run_scenario --config configs/normal.yaml --methods ip_dir
 python -m experiments.run_all --seeds 10
 python -m experiments.sweep_load --seeds 5
 python -m experiments.ablation --seeds 5
+python -m experiments.semantic_eval --seeds 10
 python -m experiments.plot_results
 ```
 

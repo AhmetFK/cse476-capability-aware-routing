@@ -67,7 +67,11 @@ class CapStatic(Method):
         self.cp.move(agent, old_router)
 
     def on_ingress(self, req: Request) -> None:
-        header = CAPHeader(req.capability, None, req.qos, f"ue-{req.user_id}", req.req_id,
+        self.send(req, req.capability)
+
+    def send(self, req: Request, capability: str, intent: str | None = None) -> None:
+        """Wrap ``req`` in a CAP packet for ``capability`` at its ingress router."""
+        header = CAPHeader(capability, intent, req.qos, f"ue-{req.user_id}", req.req_id,
                            self.cfg["ttl"], created_ms=req.created_ms)
         self._at_router(CAPPacket(header, req, req.size_bytes), req.ingress, None, 0.0)
 
@@ -204,7 +208,7 @@ class CapQ(CapStatic):
                                  prev, header.capability, router, link_ms + t)
 
     def on_task_done(self, req: Request, agent: Agent, task: Task) -> None:
-        self.learn(agent.router, req.capability, local_hop(agent), task.wait_ms + task.service_ms)
+        self.learn(agent.router, agent.capability, local_hop(agent), task.wait_ms + task.service_ms)
 
     def on_task_lost(self, req: Request, agent: Agent) -> None:
-        self.learn(agent.router, req.capability, local_hop(agent), self.penalty_ms)
+        self.learn(agent.router, agent.capability, local_hop(agent), self.penalty_ms)

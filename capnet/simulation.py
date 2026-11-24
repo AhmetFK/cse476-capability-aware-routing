@@ -32,7 +32,7 @@ from capnet.users import Request, UserPopulation, max_latency_ms, rate_per_user_
 # topology, agent placement or arrival times (common random numbers).
 # New streams are appended: spawned children depend only on their index, so the
 # existing streams (and all earlier results) stay unchanged.
-STREAMS = ("topology", "agents", "users", "radio", "routing", "migration")
+STREAMS = ("topology", "agents", "users", "radio", "routing", "migration", "semantic")
 
 
 # --- configuration ---------------------------------------------------------------------------
@@ -102,12 +102,14 @@ def make_method(name: str, sim: Simulation) -> Method:
     # Imported here because the method modules import Method from this module.
     from capnet.baseline import IPDirectory
     from capnet.router import CapQ, CapStatic
+    from capnet.semantic import CapQSemantic
 
     factories: dict[str, Callable[[], Method]] = {
         "ip_directory": lambda: IPDirectory(sim),
         "ip_directory_lb": lambda: IPDirectory(sim, round_robin=True),
         "cap_static": lambda: CapStatic(sim),
         "cap_q": lambda: CapQ(sim),
+        "cap_q_semantic": lambda: CapQSemantic(sim),
     }
     if name not in factories:
         raise ValueError(f"unknown method {name!r}; choose from {sorted(factories)}")
@@ -279,7 +281,9 @@ class Simulation:
             return
         rec = self.record(req)
         rec.e2e_ms = self.engine.now - req.created_ms
-        if rec.e2e_ms > req.qos.max_latency_ms:
+        if agent.capability != req.capability:  # intent matched to the wrong capability
+            self.close(req, False, "wrong_capability")
+        elif rec.e2e_ms > req.qos.max_latency_ms:
             self.close(req, False, "deadline")
         elif agent.trust < req.qos.min_trust:
             self.close(req, False, "trust")

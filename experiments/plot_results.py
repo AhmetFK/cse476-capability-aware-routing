@@ -27,7 +27,7 @@ from capnet.engine import Engine  # noqa: E402
 from capnet.simulation import load_config, make_streams  # noqa: E402
 from capnet.topology import Topology  # noqa: E402
 from experiments.run_all import SCENARIOS  # noqa: E402
-from experiments.run_scenario import METHODS  # noqa: E402
+from experiments.run_scenario import ALL_METHODS as METHODS  # noqa: E402
 
 RESULTS = Path("results")
 FIG_DIR = RESULTS / "figures"
@@ -39,6 +39,7 @@ STYLE = {
     "ip_directory":    {"color": "#eb6834", "marker": "s", "ls": "--", "label": "IP + directory (ip_directory)"},
     "cap_static":      {"color": "#1baf7a", "marker": "^", "ls": "-.", "label": "CAP static (cap_static)"},
     "ip_directory_lb": {"color": "#eda100", "marker": "D", "ls": ":",  "label": "IP + directory, round robin (ip_directory_lb)"},
+    "cap_q_semantic":  {"color": "#6250d6", "marker": "v", "ls": "-",  "label": "cap_q + free-text intents (cap_q_semantic)"},
 }
 # Latency components, in the order a request meets them (stacked bottom -> top).
 COMPONENTS = {
@@ -446,6 +447,36 @@ def plot_crt_size(agg: pd.DataFrame, scale: pd.DataFrame | None) -> None:
     save_figure(fig, "fig_crt_size")
 
 
+# --- step 9: semantic front-end ---------------------------------------------------------------
+
+def plot_semantic(confusion: pd.DataFrame, semantic: pd.DataFrame, summary: pd.DataFrame) -> None:
+    """Held-out intent matching (confusion matrix) and its cost in task success."""
+    fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.9), gridspec_kw={"width_ratios": [1.15, 1]})
+    caps = list(dict.fromkeys(confusion["true"]))
+    cols = caps + ["no match"]
+    grid = pd.crosstab(confusion["true"], confusion["predicted"]).reindex(index=caps, columns=cols,
+                                                                          fill_value=0)
+    ax = axes[0]
+    ax.imshow(grid.values, cmap="Blues", vmin=0, vmax=grid.values.max() * 1.3, aspect="auto")
+    for (i, j), v in np.ndenumerate(grid.values):
+        if v:
+            ax.text(j, i, str(v), ha="center", va="center", fontsize=7,
+                    color="white" if v > grid.values.max() * 0.6 else INK)
+    short = [c.split("/")[-1].replace("_", " ") for c in caps]
+    ax.set_xticks(range(len(cols)), short + ["no match"], rotation=45, ha="right", fontsize=7)
+    ax.set_yticks(range(len(caps)), short, fontsize=7)
+    ax.set_xlabel("Matched capability")
+    ax.set_ylabel("Intended capability")
+    acc = (confusion["true"] == confusion["predicted"]).mean()
+    ax.set_title(f"Held-out intents (accuracy {acc:.0%})")
+    ax.grid(False)
+    both = pd.concat([summary[summary["method"] == "cap_q"], semantic])
+    grouped_bars(axes[1], both, "success_rate", 100, fmt="{:.1f}")
+    axes[1].set_ylabel("Task success rate (%)")
+    method_legend(fig, methods_in(both), ncol=2)
+    save_figure(fig, "fig_semantic")
+
+
 # --- driver --------------------------------------------------------------------------------------
 
 def run_if(path: Path, what: str, fn: Callable[[], None]) -> None:
@@ -476,6 +507,11 @@ def main() -> None:
     run_if(RESULTS / "summary_aggregation.csv", "CRT size",
            lambda: plot_crt_size(pd.read_csv(RESULTS / "summary_aggregation.csv"),
                                  pd.read_csv(scale_path) if scale_path.exists() else None))
+
+    run_if(RESULTS / "summary_semantic.csv", "semantic front-end",
+           lambda: plot_semantic(pd.read_csv(RESULTS / "semantic_confusion.csv"),
+                                 pd.read_csv(RESULTS / "summary_semantic.csv"),
+                                 pd.read_csv(summary_path)))
 
     for scenario in SCENARIOS:
         raw = load_raw(scenario)

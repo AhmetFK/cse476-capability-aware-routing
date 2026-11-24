@@ -31,7 +31,8 @@ class RequestRecord:
     agent_id: str | None = None   # agent that finally served it
     hops: int = 0                 # router hops on the forward path
     access_ms: float = 0.0        # radio, UE <-> gNB (both directions)
-    directory_ms: float = 0.0     # directory lookup round trip (baseline only)
+    directory_ms: float = 0.0     # name resolution: directory round trip (baseline) or
+                                  # intent matching at the ingress (cap_q_semantic)
     forward_ms: float = 0.0       # ingress gNB -> agent's router
     queue_ms: float = 0.0
     service_ms: float = 0.0
