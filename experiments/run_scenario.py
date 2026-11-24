@@ -43,9 +43,16 @@ SUMMARY_METRICS = (
 def run_one(cfg: dict[str, Any], method: str, seed: int, raw_dir: Path | None) -> dict[str, Any]:
     """One simulation; returns its summary row (and writes the raw records if asked)."""
     cfg = {**cfg, "sim": {**cfg["sim"], "seed": seed}}
-    metrics = Simulation(cfg, method).run()
+    sim = Simulation(cfg, method)
+    metrics = sim.run()
     row: dict[str, Any] = {"scenario": cfg["scenario"], "method": method, "seed": seed}
     row.update(metrics.summary())
+    if hasattr(sim.method, "cp"):  # CAP methods: CRT entries per router at the end, by tier
+        sizes = pd.Series(sim.method.cp.crt_sizes())
+        tiers = pd.Series({r: sim.topo.graph.nodes[r]["tier"] for r in sizes.index})
+        row["crt_entries_mean"] = sizes.mean()
+        for tier, s in sizes.groupby(tiers):
+            row[f"crt_entries_{tier}"] = s.mean()
     for kind in sorted(metrics.control_msgs):
         row[f"ctrl_msgs_{kind}"] = metrics.control_msgs[kind]
         row[f"ctrl_bytes_{kind}"] = metrics.control_bytes[kind]
