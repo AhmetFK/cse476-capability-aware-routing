@@ -562,3 +562,25 @@ a) heavy'de cap_q hâlâ lb'nin 1.7 puan gerisinde ama seed bazında 5/10 önde,
    iyi, yükü görmeyen dizine (0.325) göre ~2 kat".
 b) CAP-ADV periyodu ve aggregation sonuçları ±0.6 puan içinde aynı (500 ms: 0.937 → 0.931).
 c) Failover medyanı cap_q 3.0 s (değişmedi), ip_directory_lb 4.5 s.
+
+23) STEP 9: semantik ön-uç (capnet/semantic.py, experiments/semantic_eval.py, fig_semantic)
+- Yetenek başına 8 eğitim + 5 ayrı test niyeti, 5 alan dışı niyet. Yetenek başına centroid,
+  cosine en yakın; eşik altı → eşleşme yok. sentence-transformers (all-MiniLM-L6-v2) kurulu
+  değil (torch + model indirme gerekiyor), TF-IDF'e düşüyor ve bunu logluyor.
+- TF-IDF önce kelime yerine karakter 2–4-gram seçildi: "summarise"/"summarize", "transcribe"/
+  "transcript" gibi görülmemiş kelime biçimlerini yakalıyor.
+- Eşik: doğru eşlenen test niyetleri ≥ 0.33, alan dışı ≤ 0.28 → 0.3 (config'teki değer) ikisini
+  ayırıyor. 0.2'de alan dışı niyetlerin 1/5'i, 0.15'te 4/5'i yanlışlıkla eşleniyor.
+- Doğruluk %96: tek hata "write out what the speaker says in this recording" → image_captioning
+  ("write ... in this" kalıbı captioning örneklerine benziyor). Raporda dürüstçe gösterilecek;
+  embedding modeli bunu büyük olasılıkla çözer (denenmedi).
+- Eşleme süresi ~0.45 ms/sorgu (Python, tek sorgu). Simülasyonda lookup_ms = 2 ms (muhafazakâr).
+- Simülasyon: cap_q_semantic = cap_q + UE niyet gönderir, ingress eşler (+2 ms). Yanlış eşleşme
+  yanlış yeteneğe yönlenir, cevapta "wrong_capability" ile başarısız (yanlış ajanın kapasitesini
+  de harcar). Yeni "semantic" rastgele akışı eklendi (mevcut akışlar değişmedi). cap_q'nun
+  yerel öğrenmesi artık req.capability yerine agent.capability ile (cap_q için aynı şey).
+- Sonuç (10 seed, başarı; cap_q → cap_q_semantic): normal 0.933 → 0.900, heavy 0.634 → 0.601,
+  failure 0.893 → 0.857, mobility 0.933 → 0.901. wrong_capability ≈ normalde 562 istek/koşu
+  (~%3, speech popülerliği × 1/5); kalan fark 2 ms ek gecikmeden.
+- cap_q_semantic ana karşılaştırmaya (METHODS) eklenmedi: ayrı bir ön-uç sorusunu cevaplıyor;
+  run_scenario --methods ile seçilebilir (ALL_METHODS).

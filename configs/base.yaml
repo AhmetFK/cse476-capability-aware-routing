@@ -137,8 +137,9 @@ baseline:
 
 semantic:
   model: all-MiniLM-L6-v2    # falls back to TF-IDF if unavailable
-  similarity_threshold: 0.3
-  lookup_ms: 2.0             # extra ingress delay in cap_q_semantic
+  similarity_threshold: 0.3  # TF-IDF: held-out intents score >= 0.33, out-of-domain <= 0.28
+  lookup_ms: 2.0             # extra ingress delay in cap_q_semantic (measured TF-IDF match
+                             # ~0.5 ms per query in Python; 2 ms leaves room for an embedding model)
 
 metrics:
   window_ms: 1000            # sliding window for timelines / convergence

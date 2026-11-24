@@ -30,7 +30,8 @@ from scipy import stats
 
 from capnet.simulation import Simulation, load_config
 
-METHODS = ("ip_directory", "ip_directory_lb", "cap_static", "cap_q")
+METHODS = ("ip_directory", "ip_directory_lb", "cap_static", "cap_q")  # main comparison
+ALL_METHODS = METHODS + ("cap_q_semantic",)  # step 9, see experiments/semantic_eval.py
 # Metrics reported as mean +/- CI in summary_<scenario>.csv
 SUMMARY_METRICS = (
     "success_rate", "latency_mean_ms", "latency_p50_ms", "latency_p95_ms", "latency_p99_ms",
@@ -123,7 +124,7 @@ def print_summary(summary: pd.DataFrame) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="Run one scenario for several methods and seeds.")
     p.add_argument("--config", required=True, help="scenario file, e.g. configs/heavy.yaml")
-    p.add_argument("--methods", nargs="+", default=list(METHODS), choices=METHODS)
+    p.add_argument("--methods", nargs="+", default=list(METHODS), choices=ALL_METHODS)
     p.add_argument("--seeds", type=int, default=10, help="seeds 1..N")
     p.add_argument("--jobs", type=int, default=None, help="worker processes (default: all cores)")
     p.add_argument("--out", default="results")

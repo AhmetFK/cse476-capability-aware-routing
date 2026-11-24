@@ -21,6 +21,7 @@ python -m experiments.run_all --seeds 10
 python -m experiments.sweep_load --seeds 5
 # step 8: alpha x epsilon, CAP-ADV period, aggregation, Waxman scale -> results/summary_<study>.csv
 python -m experiments.ablation --seeds 5
+python -m experiments.semantic_eval --seeds 10
 # every figure -> results/figures/*.png|pdf (+ results/failover_time.csv)
 python -m experiments.plot_results
 ```
