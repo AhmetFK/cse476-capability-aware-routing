@@ -1,7 +1,7 @@
 """Figures for the report: results/*.csv (+ results/raw) -> results/figures/*.png|pdf.
 
-Inputs come from ``run_all`` (summary_*.csv, raw/<scenario>/*.csv.gz) and
-``sweep_load`` (summary_sweep_load.csv). A figure whose input is missing is
+Inputs come from ``run_all`` (summary_*.csv, raw/<scenario>/*.csv.gz),
+``sweep_load`` (summary_sweep_load.csv) and ``ablation`` (summary_<study>.csv). A figure whose input is missing is
 skipped with a message. Every method has the same colour, marker and line
 style in every figure. Also writes ``failover_time.csv`` (CLAUDE.md section 8.4).
 
@@ -48,6 +48,18 @@ COMPONENTS = {
     "queue":     (("queue_mean_ms",), "Queueing at agent", "#008300", "\\\\"),
     "service":   (("service_mean_ms",), "Service", "#e34948", ""),
 }
+# Control message kinds (fig_control_overhead): CAP kinds cool, directory kinds warm.
+CONTROL = {
+    "cap_adv":      ("CAP-ADV (router to router)", "#6250d6", ""),
+    "agent_report": ("Agent report (agent to router)", "#b5b4ae", ""),
+    "q_ack":        ("Q-routing ack", "#008300", "\\\\"),
+    "directory":    ("Directory query + reply", "#e87ba4", "//"),
+    "health_check": ("Directory health check", "#e34948", ""),
+    "registration": ("Directory re-registration", "#7a3a00", ""),
+}
+# Aggregation off/on (fig_crt_size): label, colour, line style, marker.
+AGG_STYLE = {False: ("Aggregation off", "#8f8e89", "--", "s"),
+             True: ("Aggregation on (core keeps vision/*, ...)", "#6250d6", "-", "o")}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 plt.rcParams.update({
@@ -305,6 +317,135 @@ def plot_sweep(sweep: pd.DataFrame) -> None:
     save_figure(fig, "fig_load_sweep")
 
 
+# --- step 8: control overhead, ablation, aggregation and scale --------------------------------
+
+def plot_control_overhead() -> None:
+    """Control traffic per method (kB/s), stacked by message kind, one panel per scenario."""
+    fig, axes = plt.subplots(1, len(SCENARIOS), figsize=(6.5, 2.8), sharey=True)
+    handles: dict[str, Any] = {}
+    for ax, scenario in zip(axes, SCENARIOS):
+        runs = pd.read_csv(RESULTS / f"runs_{scenario}.csv")
+        seconds = load_config(f"configs/{scenario}.yaml")["sim"]["sim_time_ms"] / 1000
+        methods = methods_in(runs)
+        bottom = np.zeros(len(methods))
+        for kind, (label, color, hatch) in CONTROL.items():
+            col = f"ctrl_bytes_{kind}"
+            if col not in runs:
+                continue
+            y = np.array([runs.loc[runs["method"] == m, col].fillna(0).mean() for m in methods])
+            y = y / seconds / 1000
+            handles[label] = ax.bar(range(len(methods)), y, 0.7, bottom=bottom, color=color,
+                                    hatch=hatch, edgecolor="white", linewidth=0.8)
+            bottom += y
+        for x, total in enumerate(bottom):
+            ax.text(x, total, f"{total:.0f}", ha="center", va="bottom", fontsize=6, color=MUTED)
+        ax.set_xticks(range(len(methods)), methods, rotation=45, ha="right", fontsize=7)
+        ax.tick_params(axis="x", length=0)
+        ax.set_title(scenario)
+    axes[0].set_ylabel("Control traffic (kB/s, whole network)")
+    fig.tight_layout()
+    fig.legend(handles.values(), handles.keys(), loc="lower center", ncol=3,
+               bbox_to_anchor=(0.5, 1.0), fontsize=7)
+    save_figure(fig, "fig_control_overhead")
+
+
+def plot_alpha_eps(s: pd.DataFrame) -> None:
+    """cap_q success rate over the learning rate x exploration grid; the default is boxed."""
+    q = load_config("configs/base.yaml")["cap"]["q"]
+    scenarios = list(dict.fromkeys(s["scenario"]))
+    fig, axes = plt.subplots(1, len(scenarios), figsize=(6.5, 2.8))
+    for ax, scenario in zip(np.atleast_1d(axes), scenarios):
+        grid = s[s["scenario"] == scenario].pivot(index="alpha", columns="epsilon",
+                                                  values="success_rate") * 100
+        lo, hi = grid.values.min(), grid.values.max()
+        ax.imshow(grid.values, cmap="Blues", vmin=lo - (hi - lo) * 0.3, vmax=hi, aspect="auto")
+        for (i, j), v in np.ndenumerate(grid.values):
+            ax.text(j, i, f"{v:.1f}", ha="center", va="center", fontsize=7,
+                    color="white" if v > lo + (hi - lo) * 0.6 else INK)
+        i, j = list(grid.index).index(q["alpha"]), list(grid.columns).index(q["epsilon"])
+        ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec=INK, lw=1.4))
+        ax.set_xticks(range(len(grid.columns)), [f"{e:g}" for e in grid.columns])
+        ax.set_yticks(range(len(grid.index)), [f"{a:g}" for a in grid.index])
+        ax.set_xlabel("Exploration rate ε")
+        ax.set_ylabel("Learning rate α")
+        ax.set_title(f"{scenario}: cap_q success rate (%)")
+        ax.grid(False)
+    fig.tight_layout()
+    save_figure(fig, "fig_ablation_alpha_eps")
+
+
+def plot_adv_period(s: pd.DataFrame) -> None:
+    """CAP-ADV period: success vs control traffic (the control/performance trade-off)."""
+    fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.8))
+    periods = sorted(set(s["adv_period_ms"]))
+    for m in methods_in(s):
+        d = s[s["method"] == m].sort_values("adv_period_ms")
+        st = dict(color=STYLE[m]["color"], marker=STYLE[m]["marker"], ls=STYLE[m]["ls"])
+        y, e = d["success_rate"] * 100, d["success_rate_ci95"] * 100
+        axes[0].fill_between(d["adv_period_ms"], y - e, y + e, color=st["color"], alpha=0.15, lw=0)
+        axes[0].plot(d["adv_period_ms"], y, **st)
+    # CAP-ADV traffic does not depend on the method (both run the same control plane)
+    d = s[s["method"] == methods_in(s)[0]].sort_values("adv_period_ms")
+    kbps = d["ctrl_bytes_cap_adv"] / d["sim_time_ms"]  # bytes per ms = kB/s
+    axes[1].plot(d["adv_period_ms"], kbps, color=MUTED, marker="o")
+    for x, y in zip(d["adv_period_ms"], kbps):
+        axes[1].text(x, y * 1.12, f"{y:.0f}", ha="center", va="bottom", fontsize=6, color=MUTED)
+    for ax in axes:
+        ax.set_xscale("log")
+        ax.set_xticks(periods, [f"{p:g}" for p in periods])
+        ax.minorticks_off()
+        ax.set_xlabel("CAP-ADV period (ms, log scale)")
+        ax.grid(axis="x")
+    axes[0].set_ylabel("Task success rate (%)")
+    axes[1].set_ylabel("CAP-ADV traffic (kB/s, log scale)")
+    axes[1].set_yscale("log")
+    axes[1].set_ylim(kbps.min() / 1.5, kbps.max() * 2)
+    axes[1].yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    axes[1].set_title("same for both methods", fontsize=8, color=MUTED)
+    method_legend(fig, methods_in(s), lines=True)
+    save_figure(fig, "fig_adv_period")
+
+
+def plot_crt_size(agg: pd.DataFrame, scale: pd.DataFrame | None) -> None:
+    """CRT entries per router by tier (tiered topology), then vs network size (Waxman)."""
+    fig, axes = plt.subplots(1, 3 if scale is not None else 1,
+                             figsize=(6.5, 2.8) if scale is not None else (3.2, 2.8))
+    axes = np.atleast_1d(axes)
+    tiers = (("core", "Core"), ("agg", "Aggr."), ("edge", "Edge"))
+    for k, g in enumerate((False, True)):
+        label, color, _, _ = AGG_STYLE[g]
+        row = agg[agg["aggregate"] == g].iloc[0]
+        x = np.arange(len(tiers)) + (k - 0.5) * 0.38
+        y = [row[f"crt_entries_{t}"] for t, _ in tiers]
+        axes[0].bar(x, y, 0.36, color=color, edgecolor="white", linewidth=0.8, label=label)
+        for xi, yi in zip(x, y):
+            axes[0].text(xi, yi, f"{yi:.0f}", ha="center", va="bottom", fontsize=6, color=MUTED)
+    axes[0].set_xticks(range(len(tiers)), [name for _, name in tiers])
+    axes[0].tick_params(axis="x", length=0)
+    axes[0].set_ylabel("CRT entries per router")
+    axes[0].set_title("Tiered, 20 routers")
+    if scale is not None:
+        for g in (False, True):
+            _, color, ls, marker = AGG_STYLE[g]
+            d = scale[scale["aggregate"] == g].sort_values("n_routers")
+            axes[1].errorbar(d["n_routers"], d["crt_entries_core"], yerr=d["crt_entries_core_ci95"],
+                             color=color, ls=ls, marker=marker, capsize=2)
+            axes[2].plot(d["n_routers"], d["ctrl_bytes_cap_adv"] / d["sim_time_ms"] / d["n_routers"],
+                         color=color, ls=ls, marker=marker)
+        axes[1].set_ylabel("CRT entries per core router")
+        axes[2].set_ylabel("CAP-ADV traffic per router (kB/s)")
+        for ax in axes[1:]:
+            ax.set_xlabel("Routers")
+            ax.set_title("Waxman topology")
+            ax.set_xticks(sorted(set(scale["n_routers"])))
+            ax.set_ylim(bottom=0)
+            ax.grid(axis="x")
+    fig.tight_layout()
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2,
+               bbox_to_anchor=(0.5, 1.0))
+    save_figure(fig, "fig_crt_size")
+
+
 # --- driver --------------------------------------------------------------------------------------
 
 def run_if(path: Path, what: str, fn: Callable[[], None]) -> None:
@@ -326,6 +467,15 @@ def main() -> None:
                                                       plot_breakdown(pd.read_csv(summary_path))))
     run_if(RESULTS / "summary_sweep_load.csv", "load sweep",
            lambda: plot_sweep(pd.read_csv(RESULTS / "summary_sweep_load.csv")))
+    run_if(RESULTS / "runs_normal.csv", "control overhead", plot_control_overhead)
+    run_if(RESULTS / "summary_alpha_eps.csv", "alpha x epsilon",
+           lambda: plot_alpha_eps(pd.read_csv(RESULTS / "summary_alpha_eps.csv")))
+    run_if(RESULTS / "summary_adv_period.csv", "CAP-ADV period",
+           lambda: plot_adv_period(pd.read_csv(RESULTS / "summary_adv_period.csv")))
+    scale_path = RESULTS / "summary_scale.csv"
+    run_if(RESULTS / "summary_aggregation.csv", "CRT size",
+           lambda: plot_crt_size(pd.read_csv(RESULTS / "summary_aggregation.csv"),
+                                 pd.read_csv(scale_path) if scale_path.exists() else None))
 
     for scenario in SCENARIOS:
         raw = load_raw(scenario)

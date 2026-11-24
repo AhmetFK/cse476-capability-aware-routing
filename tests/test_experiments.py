@@ -59,3 +59,11 @@ def test_failover_time():
     ft = failover_times(raw, cfg)
     assert ft["pre_failure_success"].iloc[0] == 1.0
     assert ft["failover_ms"].iloc[0] == pytest.approx(24_000 - failure_time_ms(cfg))
+
+
+def test_ablation_aggregation_shrinks_core_crt(tmp_path):
+    from experiments.ablation import run_study
+    s = run_study("aggregation", seeds=1, out=tmp_path, jobs=1, overrides=SHORT).set_index("aggregate")
+    assert s.loc[True, "crt_entries_core"] < s.loc[False, "crt_entries_core"]
+    assert s.loc[True, "ctrl_bytes_cap_adv"] < s.loc[False, "ctrl_bytes_cap_adv"]
+    assert (tmp_path / "runs_aggregation.csv").exists()
