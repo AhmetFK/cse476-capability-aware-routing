@@ -329,12 +329,12 @@ Q_x(c, y) ← Q_x(c, y) + α · (s + t − Q_x(c, y))
 - **Çıkmaz sokak:** ziyaret edilmemiş aday kalmazsa paket bir önceki router'a geri gönderilir (backtracking; TTL harcar), Q-ack'teki `penalty_ms` o yönü cezalandırır.
 - Q tablosu CRT ile senkron tutulur: CRT'de olmayan aksiyon unutulur, geri gelen rota warm-start'tan başlar.
 - **`cap_q`'da yük eşiği denendi, eklenmedi:** Q seçiminden önce `load ≥ eşik` yönleri elemek (hepsi yüklüyse hepsi aday) her senaryoda başarıyı düşürdü (3 seed, 30 s; eşiksiz / 1.0 / 2.0): normal 0.940 / 0.902 / 0.927, heavy 0.795 / 0.721 / 0.750, failure 0.815 / 0.755 / 0.801, mobility 0.945 / 0.908 / 0.929. Neden: duyurulan yük 100 ms'ye kadar eski ve yönün yalnızca en iyi ajanını temsil eder; Q bunu paket geri bildiriminden daha taze öğrenir, eşik ise Q'nun iyi bildiği yönleri keser (hop sayısı 2.8 → 3.4–4.7).
-- **α × ε taraması (step 8, 5 seed, `fig_ablation_alpha_eps`):** normal α'ya duyarsız, ε ile düşüyor; heavy α ve ε ile artıyor (0.3/0.05: 67.8 → 0.7/0.15: 71.7). Varsayılan değiştirilmedi, ekip kararı bekliyor (`history.txt` madde 21).
+- **α × ε taraması (step 8, 5 seed, `fig_ablation_alpha_eps`):** normal α'ya duyarsız, ε ile düşüyor; heavy α ve ε ile artıyor (0.3/0.05: 67.8 → 0.7/0.15: 71.7). Ekip kararıyla **α 0.3 → 0.5** (normal −0.2, heavy +1.9 puan; ε = 0.05 kaldı); tüm sonuçlar yeniden koşuldu (`history.txt` madde 21–22).
 - **ε = 0.05 sabit.** Tarama (3 seed): yüksek ε heavy'de iyi, normal/mobility'de kötü; uyarlanabilir ε (tahmin hatasına orantılı) denendi, senaryoları ayırt edemedi (her yerde ε ≈ 0.10), eklenmedi. Ayrıntılar `history.txt` madde 12–13.
 - **Zamanla toparlanma (ablation, varsayılan kapalı, `cap.q.recovery_ms`):** güncellenmeyen Q, CRT tahminine üstel olarak geri çekilir (Predictive Q-routing fikri). Ölçüm (3 seed, 30 s, başarı; kapalı / 3000 / 1000 / 300 ms): normal 0.940 / 0.892 / 0.839 / 0.792, heavy 0.795 / 0.766 / 0.747 / 0.704; failure ve mobility'de de aynı eğilim. Neden: hedef (boş ajan tahmini) fazla iyimser. Kaçınılan aksiyonların çoğu haklı olarak kaçınılmış (küçük kapasiteli ya da uzak), toparlanma router'ları periyodik olarak bunlara yığıyor. "Yoğunluk geçti ama unutuldu" durumunu yerel ajan raporları + ε keşfi zaten karşılıyor.
 - **Başarısızlık cezası:** ajan ölü/reddetti/QoS ihlal ettiyse ilgili aksiyon `Q ← Q + α·(penalty_ms − Q)` ile cezalandırılır (`penalty_ms` ör. 500).
 - Geri bildirim mesajları (Q-routing "ack"leri) ihmal edilebilir boyutta kabul edilebilir ama **sayıları** kontrol yükü metriğine eklensin.
-- `α` (ör. 0.3), `epsilon`, `penalty_ms` config'ten. **Ablation** için bunlar taranabilsin.
+- `α` (0.5), `epsilon`, `penalty_ms` config'ten. **Ablation** için bunlar taranabilsin.
 
 ### 8.4 Failover
 

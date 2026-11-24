@@ -541,3 +541,24 @@ e) Kontrol yükü (step 6 koşuları, kB/s, tüm ağ): cap_q 75 (heavy 97; CAP-A
   raporu 3 + Q-ack 13–35), cap_static 62, ip_directory 10–30, ip_directory_lb 3–11.
   CAP kontrol trafiği dizinden 3–20 kat fazla; dürüstçe raporlanmalı (b'deki periyot
   ödünleşimi ile birlikte: 500 ms'de CAP-ADV 12 kB/s, cap_q yine 0.937).
+
+22) KARAR: α 0.3 → 0.5 (ekip kararı, madde 21a), tüm sonuçlar yeniden koşuldu
+- configs/base.yaml cap.q.alpha: 0.5 (ε = 0.05 kaldı). run_all (10 seed), sweep_load (5 seed)
+  ve ablation adv_period / aggregation / scale (5 seed) yeniden koşuldu; alpha_eps ızgarası
+  α'yı kendisi verdiği için değişmedi (figürde kutu artık 0.5 / 0.05'te). Figürler yenilendi.
+
+cap_q başarısı (10 seed; α=0.3 → α=0.5), diğer yöntemler değişmedi:
+  normal    0.934 → 0.933   (ip_directory_lb 0.920)
+  heavy     0.616 → 0.634   (ip_directory_lb 0.651; GA ±0.11)
+  failure   0.885 → 0.893   (ip_directory_lb 0.878)
+  mobility  0.933 → 0.933   (ip_directory_lb 0.898)
+Yük taraması (5 seed, cap_q / ip_directory_lb): 0.7 0.906 / 0.899, 0.8 0.878 / 0.864,
+  0.9 0.825 / 0.799, 1.0 0.751 / 0.731 (eskiden ≥%70 yükte lb hafif öndeydi). Düşük yükte
+  −0.2 puan. cap_q artık her yük seviyesinde lb'ye eşit ya da önde (GA'lar örtüşüyor).
+Gözlemler:
+a) heavy'de cap_q hâlâ lb'nin 1.7 puan gerisinde ama seed bazında 5/10 önde, fark GA içinde:
+   istatistiksel olarak berabere. lb'nin önde olduğu seed'ler (4, 5, 6, 9) hotspot'un en
+   ağır olduğu seed'ler (başarı < 0.6). Raporda: "yoğun hotspot'ta round-robin dizin kadar
+   iyi, yükü görmeyen dizine (0.325) göre ~2 kat".
+b) CAP-ADV periyodu ve aggregation sonuçları ±0.6 puan içinde aynı (500 ms: 0.937 → 0.931).
+c) Failover medyanı cap_q 3.0 s (değişmedi), ip_directory_lb 4.5 s.

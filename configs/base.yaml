@@ -119,7 +119,8 @@ cap:
   load_threshold: 1.0        # threshold mode: skip directions whose agent load >= this (a queue);
                              # load = k / n_servers with n_servers <= 4, so 0.8 behaves like 1.0
   q:
-    alpha: 0.3
+    alpha: 0.5               # 0.3 before step 8: alpha x epsilon sweep, heavy +1.9 points,
+                             # normal -0.2 (history.txt item 21)
     epsilon: 0.05
     epsilon_decay: 1.0       # multiplied into epsilon every adv period (1.0 = constant)
     penalty_ms: 500.0
