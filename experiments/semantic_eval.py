@@ -12,8 +12,6 @@ Usage: python -m experiments.semantic_eval --seeds 10
 from __future__ import annotations
 
 import argparse
-import os
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -21,7 +19,7 @@ import pandas as pd
 from capnet.semantic import build_matcher, evaluate
 from capnet.simulation import load_config
 from experiments.run_all import SCENARIOS
-from experiments.run_scenario import run_one, summarize
+from experiments.run_scenario import run_many, summarize
 
 METHOD = "cap_q_semantic"
 
@@ -43,9 +41,7 @@ def run_semantic(seeds: int = 10, out: str | Path = "results", jobs: int | None 
         cfg = load_config(f"configs/{scenario}.yaml")
         cfg["sim"].update(overrides or {})
         tasks += [(cfg, METHOD, seed, None) for seed in range(1, seeds + 1)]
-    jobs = jobs or min(len(tasks), os.cpu_count() or 1)
-    with ProcessPoolExecutor(max_workers=jobs) as pool:
-        runs = pd.DataFrame(pool.map(run_one, *zip(*tasks)))
+    runs = pd.DataFrame(run_many(tasks, jobs))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / "runs_semantic.csv", index=False)

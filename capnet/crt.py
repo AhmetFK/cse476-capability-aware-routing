@@ -48,6 +48,8 @@ def local_hop(agent: Agent) -> str:
 
 @dataclass
 class Route:
+    """CRT entry for one (capability prefix, next hop)."""
+
     est_latency_ms: float  # expected time until the task is completed, via this next hop
     hops: int              # router hops to the agent (0 = attached locally)
     load: float            # load of the agent behind the best route

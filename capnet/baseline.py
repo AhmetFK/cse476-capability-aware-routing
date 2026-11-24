@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
 
 class IPDirectory(Method):
+    """Baseline ``ip_directory`` (closest agent) or ``ip_directory_lb`` (round robin)."""
+
     def __init__(self, sim: Simulation, round_robin: bool = False) -> None:
         super().__init__(sim)
         self.name = "ip_directory_lb" if round_robin else "ip_directory"
@@ -85,6 +87,7 @@ class IPDirectory(Method):
 
     # --- client side ---
     def on_request(self, req: Request) -> None:
+        """Use the cached answer, join a lookup in flight, or start a new lookup."""
         key = (req.user_id, req.capability)
         cached = self.cache.get(key)
         if cached is not None and cached[2] > self.sim.engine.now:

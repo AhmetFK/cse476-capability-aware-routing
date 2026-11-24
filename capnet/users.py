@@ -26,6 +26,8 @@ from capnet.topology import Topology
 
 @dataclass(eq=False)
 class Request:
+    """A task request sent by a UE (the payload of a CAP packet)."""
+
     req_id: int
     user_id: int
     capability: str
@@ -37,6 +39,8 @@ class Request:
 
 @dataclass
 class UE:
+    """User equipment and the gNB it is currently attached to."""
+
     user_id: int
     gnb: str
     handovers: int = 0

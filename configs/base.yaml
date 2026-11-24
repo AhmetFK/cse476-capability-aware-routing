@@ -53,7 +53,7 @@ agents:
 
 users:
   n_users: 60
-  load_factor: 0.40          # offered load / total agent capacity
+  load_factor: 0.40          # utilisation of the bottleneck capability (users.offered_rate_per_ms)
   lambda_per_user: null      # req/s; null -> derived from load_factor
   radio_ms: 2.0              # UE <-> gNB one-way delay, mean
   radio_jitter_ms: 1.0       # uniform +/- jitter

@@ -9,16 +9,16 @@ New actions are warm-started with the CRT estimate, and actions that vanished
 from the CRT are forgotten, so a route that comes back (e.g. a recovered
 agent) starts again from its advertised estimate instead of an old penalty.
 
-Recovery: an action that looked slow during a burst is avoided, so it gets no
-new feedback and would stay "slow" forever. Therefore a Q value that has not
-been updated for a while drifts back towards the CRT estimate:
+Optional recovery (``cap.q.recovery_ms``, ablation, off by default): a Q value
+that has not been updated for a while drifts back towards the CRT estimate,
 
-    Q(t) = crt + (Q(t0) - crt) * exp(-(t - t0) / recovery_ms)
+    Q(t) = crt + (Q(t0) - crt) * exp(-(t - t0) / recovery_ms),
 
-and the router tries the action again once it looks competitive (as in
-Predictive Q-routing, Choi & Yeung 1996). Actively used actions are updated
-every few ms and are practically unaffected. The decay is applied lazily when
-a value is read, so no periodic work is needed.
+as in Predictive Q-routing (Choi & Yeung 1996). It lowered the success rate in
+every scenario, because the CRT estimate (idle agent) is too optimistic and
+most avoided actions are rightly avoided. The default instead lets an avoided
+*local* agent recover through its periodic reports (router.py) and epsilon
+exploration. The decay is applied lazily when a value is read.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ import numpy as np
 
 @dataclass
 class QEntry:
+    """Q value of one (capability, action) pair."""
+
     q: float             # learned estimate (ms) at time updated_ms
     crt: float           # current CRT estimate: warm start and recovery target
     updated_ms: float

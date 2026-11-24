@@ -35,6 +35,7 @@ def _uniform(rng: np.random.Generator, bounds: Sequence[float]) -> float:
 
 
 def build_tiered(cfg: dict[str, Any], rng: np.random.Generator) -> nx.Graph:
+    """The default core / aggregation / edge topology (see module doc)."""
     t = cfg["topology"]
     bw = t["bandwidth_bps"]
     names = {
@@ -69,6 +70,7 @@ def build_tiered(cfg: dict[str, Any], rng: np.random.Generator) -> nx.Graph:
 
 
 def build_waxman(cfg: dict[str, Any], rng: np.random.Generator) -> nx.Graph:
+    """A connected Waxman random graph with tiers assigned by degree."""
     w = cfg["topology"]["waxman"]
     bw = cfg["topology"]["bandwidth_bps"]
     raw = nx.waxman_graph(w["n_routers"], beta=w["beta"], alpha=w["alpha"],

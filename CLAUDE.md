@@ -165,6 +165,7 @@ Ek olarak (rapor analizi için): kontrol trafiği yükü, CRT boyutu (aggregatio
     ├── test_crt.py
     ├── test_qrouting.py
     ├── test_semantic.py
+    ├── test_experiments.py    # runners + figures on short runs
     └── test_end_to_end.py
 ```
 
