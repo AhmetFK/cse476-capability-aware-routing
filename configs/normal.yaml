@@ -1,4 +1,4 @@
-# Normal load: ~40% of total agent capacity, no failures, no mobility.
+# Normal load: bottleneck capability at ~40% utilisation, no failures, no mobility.
 # Overrides configs/base.yaml.
 scenario: normal
 users:

@@ -1,7 +1,7 @@
 """Run one scenario for the selected methods over N seeds (CLAUDE.md section 10).
 
-Every (method, seed) pair is an independent simulation, so the runs are spread
-over worker processes; the results do not depend on the number of workers.
+Every (method, seed) pair is an independent simulation; ``run_many`` spreads
+them over worker processes (the results do not depend on the number of workers).
 
 Outputs (``--out``, default ``results/``):
 * ``runs_<scenario>.csv``     one row per (method, seed): all summary metrics
@@ -63,6 +63,22 @@ def run_one(cfg: dict[str, Any], method: str, seed: int, raw_dir: Path | None) -
     return row
 
 
+Task = tuple[dict[str, Any], str, int, Path | None]  # (cfg, method, seed, raw_dir) for run_one
+
+
+def run_many(tasks: Sequence[Task], jobs: int | None = None) -> list[dict[str, Any]]:
+    """``run_one`` for every task, over ``jobs`` processes (default: all cores).
+
+    Every task is an independent simulation, so the rows (returned in task
+    order) do not depend on the number of workers.
+    """
+    jobs = jobs or min(len(tasks), os.cpu_count() or 1)
+    if jobs == 1:
+        return [run_one(*t) for t in tasks]
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        return list(pool.map(run_one, *zip(*tasks)))
+
+
 def ci95(values: pd.Series) -> float:
     """Half-width of the 95% confidence interval of the mean (Student t)."""
     v = values.dropna()
@@ -99,13 +115,7 @@ def run_scenario(config: str | Path, methods: Sequence[str] = METHODS, seeds: in
     scenario = cfg["scenario"]
     raw_dir = out / "raw" / scenario if raw else None
     tasks = [(cfg, m, s, raw_dir) for m in methods for s in range(1, seeds + 1)]
-    jobs = jobs or min(len(tasks), os.cpu_count() or 1)
-    if jobs == 1:
-        rows = [run_one(*t) for t in tasks]
-    else:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
-            rows = list(pool.map(run_one, *zip(*tasks)))  # keeps task order
-    runs = pd.DataFrame(rows)
+    runs = pd.DataFrame(run_many(tasks, jobs))
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / f"runs_{scenario}.csv", index=False)
     summary = summarize(runs)

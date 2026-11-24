@@ -1,7 +1,7 @@
 """Step 8 studies: ablation, CRT aggregation, control overhead and scale (CLAUDE.md sections 8, 11).
 
 Every study is a list of (label, config override, method) variants, run for seeds
-1..N in one process pool (results do not depend on the number of workers):
+1..N in one process pool:
 
 * ``alpha_eps``   cap_q learning rate x exploration, normal and heavy scenarios;
 * ``adv_period``  CAP-ADV period (timeout = 3 periods): control traffic vs performance;
@@ -18,15 +18,13 @@ Usage: python -m experiments.ablation --seeds 5 [--studies alpha_eps scale]
 from __future__ import annotations
 
 import argparse
-import os
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from capnet.simulation import deep_merge, load_config
-from experiments.run_scenario import ci95, run_one
+from experiments.run_scenario import ci95, run_many
 
 ALPHAS = (0.1, 0.3, 0.5, 0.7)
 EPSILONS = (0.0, 0.05, 0.1, 0.15)
@@ -42,6 +40,7 @@ Variant = tuple[dict[str, Any], dict[str, Any], str]  # (label columns, cfg over
 
 
 def variants(study: str) -> list[Variant]:
+    """The (label, override, method) variants of one study."""
     if study == "alpha_eps":
         return [({"scenario": s, "alpha": a, "epsilon": e},
                  {"_scenario": s, "cap": {"q": {"alpha": a, "epsilon": e}}}, "cap_q")
@@ -79,12 +78,7 @@ def run_study(study: str, seeds: int = 5, out: str | Path = "results", jobs: int
         for seed in range(1, seeds + 1):
             tasks.append((cfg, method, seed, None))
             labels.append(label)
-    jobs = jobs or min(len(tasks), os.cpu_count() or 1)
-    if jobs == 1:
-        rows = [run_one(*t) for t in tasks]
-    else:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
-            rows = list(pool.map(run_one, *zip(*tasks)))  # keeps task order
+    rows = run_many(tasks, jobs)
     runs = pd.DataFrame([{**row, **label} for row, label in zip(rows, labels)])
     keys = list(labels[0])
     summary = []

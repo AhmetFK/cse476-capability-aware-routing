@@ -1,4 +1,4 @@
-# Heavy load (~90% of capacity) plus a regional hotspot on one capability.
+# Heavy load (bottleneck capability at ~90%) plus a regional hotspot on one capability.
 # Overrides configs/base.yaml.
 scenario: heavy
 users:

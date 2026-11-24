@@ -22,6 +22,8 @@ COMPONENTS = ("access_ms", "directory_ms", "forward_ms", "queue_ms", "service_ms
 
 @dataclass
 class RequestRecord:
+    """Everything measured about one request (one row of the raw CSV)."""
+
     req_id: int
     method: str
     capability: str
@@ -54,6 +56,8 @@ def jain_index(values: Iterable[float]) -> float:
 
 @dataclass
 class Metrics:
+    """All records and counters of one simulation run."""
+
     warmup_ms: float
     end_ms: float
     records: list[RequestRecord] = field(default_factory=list)
@@ -81,6 +85,7 @@ class Metrics:
         return float(np.mean([jain_index(v) for v in per_cap.values()])) if per_cap else 1.0
 
     def summary(self) -> dict[str, Any]:
+        """Summary metrics of the measurement window (one row of runs_<scenario>.csv)."""
         recs = self.measured()
         replied = [r for r in recs if not math.isnan(r.e2e_ms)]
         lat = np.array([r.e2e_ms for r in replied])

@@ -41,13 +41,15 @@ class Task:
 
 @dataclass(eq=False)
 class Agent:
+    """An AI agent offering one capability at one router (its address)."""
+
     agent_id: str
     capability: str            # e.g. "vision/object_detection"
     router: str                # router the agent is attached to
     service_ms_mean: float     # base_service_ms * speed factor
     n_servers: int             # parallel processing capacity
     trust: float               # 0..1
-    cost: float
+    cost: float                # advertised price; carried, not used for routing
     max_queue: int
     engine: Engine = field(repr=False)
     rng: np.random.Generator = field(repr=False)
@@ -59,7 +61,6 @@ class Agent:
     # statistics since the last reset_stats()
     completed: int = 0
     rejected: int = 0
-    lost: int = 0
     _busy_area: float = field(default=0.0, repr=False)   # integral of busy servers over time
     _last_change_ms: float = field(default=0.0, repr=False)
     _stats_start_ms: float = field(default=0.0, repr=False)
@@ -132,7 +133,6 @@ class Agent:
         self.queue.clear()
         self.in_service.clear()
         for task in lost:
-            self.lost += 1
             task.on_done(task, False)
 
     def recover(self) -> None:
@@ -156,7 +156,7 @@ class Agent:
         self._account()
         self._busy_area = 0.0
         self._stats_start_ms = self.engine.now
-        self.completed = self.rejected = self.lost = 0
+        self.completed = self.rejected = 0
 
 
 def place_agents(cfg: dict[str, Any], catalog: Catalog, topo: Topology, engine: Engine,

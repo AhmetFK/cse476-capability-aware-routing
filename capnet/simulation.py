@@ -99,6 +99,7 @@ class Method:
 
 
 def make_method(name: str, sim: Simulation) -> Method:
+    """Instantiate the routing method called ``name`` for ``sim``."""
     # Imported here because the method modules import Method from this module.
     from capnet.baseline import IPDirectory
     from capnet.router import CapQ, CapStatic
@@ -119,6 +120,8 @@ def make_method(name: str, sim: Simulation) -> Method:
 # --- simulation --------------------------------------------------------------------------------
 
 class Simulation:
+    """One run: one config, one seed, one routing method."""
+
     def __init__(self, cfg: dict[str, Any], method: str) -> None:
         self.cfg = cfg
         sim = cfg["sim"]
@@ -139,6 +142,7 @@ class Simulation:
 
     # --- running ---
     def run(self) -> Metrics:
+        """Run until every request is closed; returns the collected metrics."""
         sim = self.cfg["sim"]
         self.users.start()
         self.method.start()

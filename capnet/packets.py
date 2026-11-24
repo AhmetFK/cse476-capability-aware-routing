@@ -17,7 +17,7 @@ class QoS:
 
     max_latency_ms: float
     min_trust: float = 0.0
-    max_cost: float = float("inf")
+    max_cost: float = float("inf")  # part of the header; not enforced in the simulation
 
 
 @dataclass
@@ -38,6 +38,8 @@ class CAPHeader:
 
 @dataclass
 class CAPPacket:
+    """A CAP packet: header + task payload."""
+
     header: CAPHeader
     payload: Any             # the task data; in the simulation, the Request object
     size_bytes: int          # payload size (header size is added on the wire)

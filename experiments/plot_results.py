@@ -1,8 +1,9 @@
 """Figures for the report: results/*.csv (+ results/raw) -> results/figures/*.png|pdf.
 
 Inputs come from ``run_all`` (summary_*.csv, raw/<scenario>/*.csv.gz),
-``sweep_load`` (summary_sweep_load.csv) and ``ablation`` (summary_<study>.csv). A figure whose input is missing is
-skipped with a message. Every method has the same colour, marker and line
+``sweep_load`` (summary_sweep_load.csv), ``ablation`` (summary_<study>.csv) and
+``semantic_eval`` (summary_semantic.csv, semantic_confusion.csv). A figure whose
+input is missing is skipped with a message. Every method has the same colour, marker and line
 style in every figure. Also writes ``failover_time.csv`` (CLAUDE.md section 8.4).
 
 Usage: python -m experiments.plot_results
@@ -85,6 +86,7 @@ def methods_in(df: pd.DataFrame) -> list[str]:
 
 
 def method_legend(fig: plt.Figure, methods: list[str], ncol: int = 2, lines: bool = False) -> None:
+    """Shared legend above the axes (patches for bars, lines for curves)."""
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     handles = [Line2D([], [], color=STYLE[m]["color"], marker=STYLE[m]["marker"], ls=STYLE[m]["ls"],
@@ -127,6 +129,7 @@ def grouped_bars(ax: plt.Axes, summary: pd.DataFrame, col: str, scale: float = 1
 
 
 def plot_bars(summary: pd.DataFrame) -> None:
+    """fig_success_bar, fig_latency_bar and fig_jain (four scenarios x methods)."""
     methods = methods_in(summary)
 
     fig, ax = plt.subplots(figsize=(6.5, 3.0))
@@ -261,6 +264,7 @@ def failover_times(raw: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
 
 
 def plot_failure(raw: pd.DataFrame, cfg: dict[str, Any]) -> None:
+    """fig_failure_timeline and failover_time.csv (failed capability only)."""
     cap = failed_capability(cfg)
     win = windowed(raw[raw["capability"] == cap], cfg["metrics"]["window_ms"])
     fig, ax = plt.subplots(figsize=(6.5, 3.0))
@@ -302,6 +306,7 @@ def plot_two_timelines(raw: pd.DataFrame, cfg: dict[str, Any], name: str, title:
 # --- load sweep ----------------------------------------------------------------------------------
 
 def plot_sweep(sweep: pd.DataFrame) -> None:
+    """fig_load_sweep: offered load vs mean latency and vs success rate."""
     fig, axes = plt.subplots(1, 2, figsize=(6.5, 3.0))
     for ax, col, scale, label in ((axes[0], "latency_mean_ms", 1.0, "Mean end-to-end latency (ms)"),
                                   (axes[1], "success_rate", 100.0, "Task success rate (%)")):

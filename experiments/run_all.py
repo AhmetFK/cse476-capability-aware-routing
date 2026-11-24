@@ -24,6 +24,7 @@ TABLE = (("success_rate", "Success (%)", 1), ("latency_mean_ms", "Mean latency (
 
 
 def markdown_table(summary: pd.DataFrame) -> str:
+    """Report table: one row per scenario x method, mean ± 95% CI."""
     lines = ["| Scenario | Method | " + " | ".join(h for _, h, _ in TABLE) + " |",
              "|---|---|" + "---|" * len(TABLE)]
     for _, r in summary.iterrows():
