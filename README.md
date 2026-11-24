@@ -60,7 +60,8 @@ python -m experiments.plot_results
 ```
 
 Per-request records go to `results/raw/` (not committed; needed for the CDF and timeline figures,
-so run `run_all` before `plot_results`).
+so run `run_all` before `plot_results`). Step-by-step guide with outputs and run times:
+[docs/RUNNING.md](docs/RUNNING.md).
 
 ## Repository layout
 
