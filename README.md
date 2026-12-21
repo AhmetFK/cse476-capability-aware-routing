@@ -82,6 +82,7 @@ capnet/        the simulation package
   metrics.py       per-request records, Jain index, summary statistics
   simulation.py    builds the world, request life cycle shared by all methods
 experiments/   scenario runners, load sweep, ablation, semantic evaluation, figures
+sionna_radio/  rerun of the scenarios with a 5G NR radio model from Sionna (own README)
 results/       summary CSVs, summary_table.md, figures/
 tests/         pytest suite
 ```
@@ -98,5 +99,7 @@ hotspot, the round-robin directory (`ip_directory_lb`) is on par with `cap_q` (6
 ## Modelling limits
 
 The radio link is a fixed delay with jitter; the physical and transport layers are not modelled.
+`sionna_radio/` checks the main results with a 5G NR radio model built from Sionna link-level
+simulations instead (see its README).
 Agent service times are synthetic distributions, not real model inference. Trust is only a score
 filter, and the cost field is carried but not used for routing.

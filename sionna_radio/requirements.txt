@@ -1,0 +1,4 @@
+# Only for bler_table.py (the BLER table is committed, so this is optional).
+# Everything else in this folder needs only the main requirements.txt.
+sionna>=2.2
+torch

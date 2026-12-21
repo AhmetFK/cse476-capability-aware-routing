@@ -1,0 +1,27 @@
+# Degraded-radio variant of radio.yaml: larger cells and more interference.
+# Link-level BLER comes from bler_tdl.csv (bler_table.py, Sionna 5G NR PUSCH over TDL-C).
+bler_csv: bler_tdl.csv
+slot_ms: 0.5                 # numerology mu = 1 (30 kHz SCS)
+target_bler: 0.1             # link adaptation: highest MCS with BLER <= target at the UE's SINR
+harq_max_tx: 4               # HARQ transmissions per transport block before RLC takes over
+harq_rtt_ms: 2.0             # time from a failed transmission to its retransmission (4 slots)
+rlc_retx_ms: 10.0            # extra delay when all HARQ transmissions of a block fail
+rlc_max_retx: 3              # RLC retransmissions before the transfer is given up (link failure)
+ul_grant_ms: 1.0             # uplink: scheduling request + grant (k2) before the first slot
+dl_sched_ms: 0.0             # downlink: data scheduled in the next slot
+proc_ms: 0.25                # UE/gNB processing per transfer
+geometry:                    # UE position in its cell, redrawn after every handover
+  r_min_m: 10.0
+  r_max_m: 250.0             # larger cells (ISD ~500 m): more cell-edge UEs
+  h_ut_m: 1.5
+  h_bs_m: 10.0
+  fc_ghz: 3.5
+link_budget:
+  n_prb: 24                  # resource blocks given to one transfer (must match bler_table.py)
+  scs_khz: 30
+  ue_tx_dbm: 23.0            # uplink: whole UE power on its 24 PRBs
+  gnb_tx_dbm: 35.0           # downlink: small-cell gNB power over the full carrier ...
+  gnb_carrier_prb: 273       # ... (100 MHz); the UE gets its 24/273 share
+  nf_gnb_db: 5.0
+  nf_ue_db: 9.0
+  interference_margin_db: 6.0   # heavier inter-cell interference
