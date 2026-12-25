@@ -1,4 +1,4 @@
-"""Capability Router: CAP forwarding, Q-routing and failover (CLAUDE.md sections 8.3-8.5).
+"""Capability Router: CAP forwarding, Q-routing and failover.
 
 A request enters the network at its ingress gNB as a CAP packet. Every router
 on its way

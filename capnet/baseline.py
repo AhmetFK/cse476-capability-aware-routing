@@ -1,4 +1,4 @@
-"""Baseline: IP shortest-path routing + a centralised directory (CLAUDE.md section 9.1).
+"""Baseline: IP shortest-path routing + a centralised directory.
 
 How a request is served today:
 1. The UE looks up "who provides capability c?" in a directory that sits at a

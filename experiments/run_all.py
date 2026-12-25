@@ -1,4 +1,4 @@
-"""Run all four scenarios and write a report-ready table (CLAUDE.md sections 10-11).
+"""Run all four scenarios and write a report-ready table.
 
 Outputs, besides those of ``run_scenario`` for each scenario:
 * ``summary_all.csv``   the four ``summary_<scenario>.csv`` files stacked;

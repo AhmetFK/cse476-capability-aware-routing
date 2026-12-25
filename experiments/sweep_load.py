@@ -1,4 +1,4 @@
-"""Load sweep: offered load vs latency and success (CLAUDE.md section 10).
+"""Load sweep: offered load vs latency and success.
 
 Runs the ``normal`` scenario (no hotspot, failure or mobility) for every
 ``users.load_factor`` in ``--loads`` x methods x seeds 1..N (one process pool).

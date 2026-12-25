@@ -1,4 +1,4 @@
-"""Semantic front-end: free-text intent -> capability (CLAUDE.md section 12).
+"""Semantic front-end: free-text intent -> capability.
 
 A requester may send an intent ("find the cars in this image") instead of a
 capability name. The ingress router maps it to the nearest capability:

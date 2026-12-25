@@ -1,4 +1,4 @@
-"""Capability Routing Table (CRT) and CAP-ADV propagation (CLAUDE.md section 8.2).
+"""Capability Routing Table (CRT) and CAP-ADV propagation.
 
 Control plane, every ``adv_period_ms``:
 1. Every live agent reports (capability, load, expected response time, trust)

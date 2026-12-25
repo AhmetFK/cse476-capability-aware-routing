@@ -4,7 +4,7 @@ Inputs come from ``run_all`` (summary_*.csv, raw/<scenario>/*.csv.gz),
 ``sweep_load`` (summary_sweep_load.csv), ``ablation`` (summary_<study>.csv) and
 ``semantic_eval`` (summary_semantic.csv, semantic_confusion.csv). A figure whose
 input is missing is skipped with a message. Every method has the same colour, marker and line
-style in every figure. Also writes ``failover_time.csv`` (CLAUDE.md section 8.4).
+style in every figure. Also writes ``failover_time.csv``.
 
 Usage: python -m experiments.plot_results
 """
@@ -246,7 +246,7 @@ def failed_capability(cfg: dict[str, Any]) -> str:
 
 
 def failover_times(raw: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
-    """Failover time per method and seed (CLAUDE.md section 8.4), on the failed capability:
+    """Failover time per method and seed, on the failed capability:
     time from the crash until the windowed success rate is back at ``recovery_fraction``
     of its pre-failure level (resolution: one window; NaN = never within the run)."""
     window, frac = cfg["metrics"]["window_ms"], cfg["metrics"]["recovery_fraction"]

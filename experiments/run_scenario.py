@@ -1,4 +1,4 @@
-"""Run one scenario for the selected methods over N seeds (CLAUDE.md section 10).
+"""Run one scenario for the selected methods over N seeds.
 
 Every (method, seed) pair is an independent simulation; ``run_many`` spreads
 them over worker processes (the results do not depend on the number of workers).

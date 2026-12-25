@@ -120,13 +120,13 @@ cap:
                              # load = k / n_servers with n_servers <= 4, so 0.8 behaves like 1.0
   q:
     alpha: 0.5               # 0.3 before step 8: alpha x epsilon sweep, heavy +1.9 points,
-                             # normal -0.2 (history.txt item 21)
+                             # normal -0.2
     epsilon: 0.05
     epsilon_decay: 1.0       # multiplied into epsilon every adv period (1.0 = constant)
     penalty_ms: 500.0
     recovery_ms: null        # ablation: unused Q values drift back to the CRT estimate with this
                              # time constant (ms). Off by default: it lowered success in every
-                             # scenario (CLAUDE.md section 8.3). null -> plain Boyan & Littman
+                             # scenario. null -> plain Boyan & Littman
 
 baseline:
   directory_proc_ms: 1.0

@@ -1,4 +1,4 @@
-"""Step 9: semantic front-end (CLAUDE.md section 12).
+"""Step 9: semantic front-end.
 
 1. Matching quality of the configured matcher on the held-out intents:
    accuracy, rejection of out-of-domain intents and the measured time per

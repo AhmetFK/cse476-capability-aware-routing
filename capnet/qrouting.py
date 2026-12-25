@@ -1,4 +1,4 @@
-"""Q(capability, next_hop) cost table and the Boyan & Littman update rule (CLAUDE.md section 8.3).
+"""Q(capability, next_hop) cost table and the Boyan & Littman update rule.
 
 ``Q_x(c, y)`` is router x's estimate of the time (ms) until a task for
 capability c is completed if x sends it via action y; lower is better. An

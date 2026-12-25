@@ -1,4 +1,4 @@
-"""End-to-end sanity checks on full simulation runs (CLAUDE.md section 13)."""
+"""End-to-end sanity checks on full simulation runs."""
 
 import math
 

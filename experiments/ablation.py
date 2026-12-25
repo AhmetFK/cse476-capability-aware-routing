@@ -1,4 +1,4 @@
-"""Step 8 studies: ablation, CRT aggregation, control overhead and scale (CLAUDE.md sections 8, 11).
+"""Step 8 studies: ablation, CRT aggregation, control overhead and scale.
 
 Every study is a list of (label, config override, method) variants, run for seeds
 1..N in one process pool:

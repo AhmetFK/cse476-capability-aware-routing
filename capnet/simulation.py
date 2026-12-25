@@ -1,6 +1,6 @@
 """Simulation: builds the world, runs one routing method and owns the request life cycle.
 
-Life cycle shared by every method (CLAUDE.md section 7.5):
+Life cycle shared by every method:
 
     UE --radio--> ingress gNB --(method-specific routing)--> agent's router --> agent queue
        <--radio-- UE's *current* gNB <------- shortest path (reply) ------- service done

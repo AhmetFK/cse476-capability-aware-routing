@@ -13,8 +13,7 @@ no re-addressing.
 
 This repository is a small discrete-event simulation (Python, ~2100 lines in `capnet/` + ~1000 in `experiments/`) that compares the design
 against IP routing + a central directory under normal load, heavy load with a hotspot, agent
-failure, and user/agent mobility. The design decisions and their measurements are documented in
-`CLAUDE.md` (project guide) and `history.txt` (decision log).
+failure, and user/agent mobility.
 
 ## Setup
 

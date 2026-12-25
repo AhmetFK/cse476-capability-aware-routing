@@ -1,4 +1,4 @@
-"""Protocol data structures of the Capability Network Layer (CLAUDE.md section 8.1).
+"""Protocol data structures of the Capability Network Layer.
 
 The fields mirror the protocol specification in the report, so this module is
 a runnable reference of the wire format. On-the-wire field sizes come from
